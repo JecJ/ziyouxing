@@ -1,0 +1,15 @@
+**/node_modules/
+**/dist/
+**/out/
+**/test-output/
+**/downloads/
+**/tools/
+**/.signing/
+**/native/
+**/profiles.encrypted
+**/profiles.encrypted.tmp
+**/proxy-backup.json
+**/children.json
+**/__pycache__/
+**/*.log
+.release-assets/
