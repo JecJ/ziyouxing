@@ -12,7 +12,7 @@ Windows 与 Android 的 Mihomo / Xray 双内核客户端源码。
 
 ## 安装程序
 
-安装程序和完整交付包拟放在本私有仓库的 `v1.0.0` Release，源码以可浏览目录提交。
+安装程序、对应源码包、完整交付包和使用说明见 [第一版 v1.0.0 发布页](https://github.com/JecJ/ziyouxing/releases/tag/v1.0.0)。源码已按可浏览目录提交。
 Windows 安装程序超过普通 Git 文件大小上限，因此通过同仓库 Releases 分发。
 
 ## 隐私与许可
