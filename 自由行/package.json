@@ -1,0 +1,64 @@
+{
+  "name": "ziyouxing",
+  "version": "1.0.0",
+  "private": true,
+  "description": "自由行 Windows 双内核代理客户端",
+  "author": "自由行",
+  "license": "GPL-3.0-or-later",
+  "main": "src/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs",
+    "fetch:cores": "node scripts/fetch-cores.cjs",
+    "smoke": "node scripts/smoke.cjs",
+    "dist": "electron-builder --win nsis --x64",
+    "pack": "electron-builder --win --dir --x64"
+  },
+  "dependencies": {
+    "jsqr": "^1.4.0",
+    "qrcode-generator": "^1.4.4",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "electron": "45.6.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "app.ziyouxing.desktop",
+    "productName": "自由行",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**",
+      "ui/**",
+      "assets/**",
+      "package.json",
+      "LICENSE",
+      "THIRD-PARTY-NOTICES.txt"
+    ],
+    "asarUnpack": [
+      "src/windows-proxy.ps1"
+    ],
+    "extraResources": [
+      {
+        "from": "resources",
+        "to": "cores"
+      }
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": "nsis",
+      "signExecutable": false,
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": false,
+      "include": "build/installer.nsh",
+      "perMachine": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Ziyouxing-Setup-${version}-${arch}.${ext}"
+    }
+  }
+}

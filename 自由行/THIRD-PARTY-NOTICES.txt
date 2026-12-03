@@ -1,0 +1,17 @@
+自由行 0.1.0
+
+This distribution includes Electron (MIT), yaml (ISC), Mihomo (GPL-3.0), Xray-core (MPL-2.0), and routing data distributed by MetaCubeX/meta-rules-dat and Loyalsoldier/v2ray-rules-dat.
+Exact downloaded core versions, SHA-256 hashes and source URLs are recorded in cores/manifest.json. Corresponding upstream license files and source archives are distributed in cores/licenses and cores/source.
+
+Electron source: https://github.com/electron/electron
+yaml source: https://github.com/eemeli/yaml
+Mihomo source: https://github.com/MetaCubeX/mihomo
+Xray source: https://github.com/XTLS/Xray-core
+Routing data source: https://github.com/MetaCubeX/meta-rules-dat
+Xray routing data: https://github.com/Loyalsoldier/v2ray-rules-dat
+
+自由行 application source is supplied in the source archive alongside the installer under GPL-3.0-or-later. Upstream components retain their respective licenses. No upstream binaries are modified by this application.
+
+jsQR 1.4.0 (Apache-2.0), offline QR decoding. License: ui/vendor/jsQR-LICENSE.txt; upstream: https://github.com/cozmo/jsQR
+
+Flag icons: flag-icons 7.6.0, MIT License, https://github.com/lipis/flag-icons . License included in flags/LICENSE.

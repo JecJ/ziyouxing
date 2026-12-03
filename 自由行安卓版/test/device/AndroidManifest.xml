@@ -1,0 +1,1 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.ziyouxing.test"><uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/><application android:label="自由行测试"/><instrumentation android:name="app.ziyouxing.android.DeviceTests" android:targetPackage="app.ziyouxing.android" android:functionalTest="true"/></manifest>

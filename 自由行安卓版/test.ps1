@@ -1,0 +1,30 @@
+$ErrorActionPreference='Stop'
+Set-Location -LiteralPath $PSScriptRoot
+$jdk=Get-ChildItem -LiteralPath 'C:\Program Files\Microsoft' -Directory | Where-Object Name -Like 'jdk-17*' | Select-Object -First 1
+$bin=Join-Path $jdk.FullName 'bin'
+New-Item -ItemType Directory -Path out\test-classes,out\test-config -Force | Out-Null
+$cp='downloads\json-test.jar;downloads\snakeyaml.jar'
+& "$bin\javac.exe" '-J-Dfile.encoding=UTF-8' -encoding UTF-8 -classpath $cp -d out\test-classes src\app\ziyouxing\android\Json.java src\app\ziyouxing\android\Profiles.java src\app\ziyouxing\android\Configuration.java src\app\ziyouxing\android\Groups.java src\app\ziyouxing\android\SubscriptionName.java src\app\ziyouxing\android\NodeEditor.java src\app\ziyouxing\android\SubscriptionDownload.java test\SubscriptionDownloadTest.java src\app\ziyouxing\android\LatencyHistory.java src\app\ziyouxing\android\DelaySampling.java test\DelaySamplingTest.java test\LatencyHistoryTest.java test\NodeEditorTest.java test\ProfileConfigTest.java test\GroupNameTest.java src\app\ziyouxing\android\GroupTransfer.java test\GroupTransferTest.java src\app\ziyouxing\android\ExitInfo.java test\ExitInfoTest.java
+if($LASTEXITCODE -ne 0){throw 'Test compilation failed'}
+& "$bin\java.exe" '-Dfile.encoding=UTF-8' -cp "$cp;out\test-classes" app.ziyouxing.android.ProfileConfigTest out\test-config
+if($LASTEXITCODE -ne 0){throw 'Profile tests failed'}
+& "$bin\java.exe" '-Dfile.encoding=UTF-8' -cp "$cp;out\test-classes" app.ziyouxing.android.GroupNameTest
+if($LASTEXITCODE -ne 0){throw 'Group/name tests failed'}
+& "$bin\java.exe" '-Dfile.encoding=UTF-8' -cp "$cp;out\test-classes" app.ziyouxing.android.NodeEditorTest
+if($LASTEXITCODE -ne 0){throw 'Node edit tests failed'}
+& "$bin\java.exe" '-Dfile.encoding=UTF-8' -cp "$cp;out\test-classes" app.ziyouxing.android.SubscriptionDownloadTest
+if($LASTEXITCODE -ne 0){throw 'Subscription tests failed'}
+& "$bin\java.exe" '-Dfile.encoding=UTF-8' -cp "$cp;out\test-classes" app.ziyouxing.android.LatencyHistoryTest
+if($LASTEXITCODE -ne 0){throw 'History tests failed'}
+& "$bin\java.exe" '-Dfile.encoding=UTF-8' -cp "$cp;out\test-classes" app.ziyouxing.android.DelaySamplingTest
+if($LASTEXITCODE -ne 0){throw 'Delay sampling tests failed'}
+& "$bin\java.exe" '-Dfile.encoding=UTF-8' -cp "$cp;out\test-classes" app.ziyouxing.android.GroupTransferTest
+if($LASTEXITCODE -ne 0){throw 'Group transfer tests failed'}
+& "$bin\java.exe" '-Dfile.encoding=UTF-8' -cp "$cp;out\test-classes" app.ziyouxing.android.ExitInfoTest
+if($LASTEXITCODE -ne 0){throw 'Exit identity tests failed'}
+$desktop=Get-ChildItem -LiteralPath '..' -Directory | Where-Object {Test-Path -LiteralPath (Join-Path $_.FullName 'resources\xray.exe')} | Select-Object -First 1
+$env:XRAY_LOCATION_ASSET=Join-Path $desktop.FullName 'resources'
+& (Join-Path $desktop.FullName 'resources\xray.exe') run -test -c out\test-config\xray.json
+if($LASTEXITCODE -ne 0){throw 'Xray rejected configuration'}
+& (Join-Path $desktop.FullName 'resources\mihomo.exe') -t -d out\test-config -f out\test-config\mihomo.json
+if($LASTEXITCODE -ne 0){throw 'Mihomo rejected configuration'}

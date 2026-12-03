@@ -1,0 +1,4 @@
+const {parseProfile,canXray}=require('./profiles.cjs');
+function nodeEditData(n){if(!n)throw Error('节点不存在');return {text:JSON.stringify(n.mihomo?{proxies:[{...n.mihomo,name:n.name}]}:{outbounds:[n.xray]},null,2)};}
+function editedNode(n,p){if(!n)throw Error('节点不存在');const name=String(p.name||'').trim();if(!name||name.length>100||/[\r\n]/.test(name))throw Error('请输入 1～100 字的节点名称');const parsed=parseProfile(String(p.text||''),n.source);if(parsed.nodes.length!==1)throw Error('编辑时只能保存一个节点');const next={...parsed.nodes[0],id:n.id,name,source:n.source,preference:n.preference};for(const k of ['groupId','subscriptionId'])if(Object.hasOwn(n,k))next[k]=n[k];if(next.preference==='mihomo'&&!next.mihomo||next.preference==='xray'&&!canXray(next))next.preference='auto';return next;}
+module.exports={nodeEditData,editedNode};
