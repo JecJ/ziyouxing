@@ -1,2 +1,9 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');global.jsQR=require('jsqr');const scanner=require('../ui/qr-scanner.js');
 for(const name of ['node','subscription'])test('offline QR pixels decode: '+name,()=>{const root=path.join(__dirname,'fixtures/qr');const meta=JSON.parse(fs.readFileSync(path.join(root,name+'.json')));const pixels=new Uint8ClampedArray(fs.readFileSync(path.join(root,name+'.rgba')));assert.equal(scanner.decodePixels(pixels,meta.width,meta.height),meta.text);assert.equal(scanner.classify(meta.text).kind,name==='node'?'node':'subscription');});
+test('offline ZXing reader decodes dense, rotated and inverted high-ECC node QR',async()=>{
+ const z=require('zxing-wasm/reader'),qrcode=require('qrcode-generator'),{parseProfile}=require('../src/profiles.cjs');
+ z.prepareZXingModule({overrides:{wasmBinary:fs.readFileSync(require.resolve('zxing-wasm/reader/zxing_reader.wasm'))}});
+ const text='vless://11111111-1111-4111-8111-111111111111@example.test:443?security=reality&type=tcp&sni=example.test&fp=chrome&pbk='+('a'.repeat(43))+'&sid=1234&flow=xtls-rprx-vision#'+encodeURIComponent('新版高密度测试节点'.repeat(4));
+ const qr=qrcode(0,'H');qr.addData(text);qr.make();const size=(qr.getModuleCount()+8)*4;
+ for(const inverted of [false,true]){const pixels=new Uint8ClampedArray(size*size*4);pixels.fill(255);for(let y=0;y<size;y++)for(let x=0;x<size;x++){const mx=Math.floor(x/4)-4,my=Math.floor(y/4)-4,dark=mx>=0&&my>=0&&mx<qr.getModuleCount()&&my<qr.getModuleCount()&&qr.isDark(my,mx),color=(dark!==inverted)?0:255,i=(x*size+(size-y-1))*4;pixels[i]=pixels[i+1]=pixels[i+2]=color;}const r=await z.readBarcodes({data:pixels,width:size,height:size},{formats:['QRCode'],tryHarder:true,tryInvert:true,textMode:'Plain'});assert.equal(r[0].text,text);assert.equal(parseProfile(scanner.classify(r[0].text).value).nodes.length,1);}
+});

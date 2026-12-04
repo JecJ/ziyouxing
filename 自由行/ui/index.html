@@ -2,7 +2,7 @@
 <html lang="zh-CN" data-theme="light">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>自由行</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="qr-scanner.css"><link rel="stylesheet" href="groups-ui.css">
 <link rel="stylesheet" href="group-editor.css"><link rel="stylesheet" href="node-tests.css"></head>
 <body>
@@ -20,5 +20,5 @@
   </main>
   <dialog id="modal"><div class="modal-head"><h2 id="modal-title"></h2><button id="modal-close" class="icon-button" aria-label="关闭">×</button></div><div id="modal-content"></div></dialog>
   <div id="toast" popover="manual" role="status" aria-live="polite"></div>
-  <script src="vendor/jsQR.js"></script><script src="qr-scanner.js"></script><script src="groups-ui.js"></script><script src="group-editor.js"></script><script src="node-tests.js"></script><script src="i18n.js"></script><script src="app.js"></script>
+  <script src="vendor/zxing-reader.js"></script><script src="vendor/jsQR.js"></script><script src="qr-scanner.js"></script><script src="groups-ui.js"></script><script src="group-editor.js"></script><script src="node-tests.js"></script><script src="i18n.js"></script><script src="app.js"></script>
 </body></html>

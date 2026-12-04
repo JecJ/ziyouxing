@@ -1,6 +1,6 @@
 {
   "name": "ziyouxing",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "自由行 Windows 双内核代理客户端",
   "author": "自由行",
@@ -12,16 +12,19 @@
     "fetch:cores": "node scripts/fetch-cores.cjs",
     "smoke": "node scripts/smoke.cjs",
     "dist": "electron-builder --win nsis --x64",
-    "pack": "electron-builder --win --dir --x64"
+    "pack": "electron-builder --win --dir --x64",
+    "build:qr": "node scripts/build-qr.cjs"
   },
   "dependencies": {
     "jsqr": "^1.4.0",
     "qrcode-generator": "^1.4.4",
-    "yaml": "2.9.1"
+    "yaml": "2.9.1",
+    "zxing-wasm": "3.1.8"
   },
   "devDependencies": {
     "electron": "45.6.0",
-    "electron-builder": "26.18.0"
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2"
   },
   "build": {
     "appId": "app.ziyouxing.desktop",
