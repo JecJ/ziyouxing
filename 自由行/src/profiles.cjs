@@ -1,3 +1,4 @@
+const Share=require('../ui/share-codec.js');
 const YAML = require('yaml');
 const { randomUUID } = require('node:crypto');
 const MIHOMO_TYPES=new Set(['ss','ssr','vmess','vless','trojan','hysteria','hysteria2','tuic','wireguard','socks5','http','snell','anytls','mieru','ssh']);
@@ -12,56 +13,58 @@ function wrap(proxy,source) {
   return {id:randomUUID(),name:p.name,source,preference:'auto',mihomo:p};
 }
 function uri(line,source) {
-  if(line.startsWith('vmess://')) {
+  line=Share.normalizeUri(line);const extra=Share.extraProxy(line);if(extra)return wrap(extra,source);
+  if(line.startsWith('vmess://')&&!line.includes('@')) {
     const v=JSON.parse(base64(line.slice(8))); const p={name:v.ps,type:'vmess',server:v.add,port:Number(v.port),uuid:v.id,alterId:Number(v.aid||0),cipher:v.scy||'auto',udp:true,tls:v.tls==='tls',servername:v.sni||v.host,'client-fingerprint':v.fp||'chrome'};
     if(v.net==='ws'){p.network='ws';p['ws-opts']={path:v.path||'/',headers:{Host:v.host||v.add}};}
     else if(v.net==='grpc'){p.network='grpc';p['grpc-opts']={'grpc-service-name':v.path||''};}
-    else if(v.net && !['tcp','raw'].includes(v.net)) throw Error(`VMess 传输 ${v.net} 暂不支持通过链接导入，请使用 Xray JSON`);
+    else if(v.net && !['tcp','raw'].includes(v.net)){const host=String(v.add).includes(':')?'['+v.add+']':v.add,u=new URL('vmess://'+encodeURIComponent(v.id)+'@'+host+':'+v.port);for(const [k,value] of Object.entries({type:v.net,security:v.tls||'none',encryption:v.scy||'auto',alterId:v.aid||0,sni:v.sni||v.host||v.add,fp:v.fp||'chrome',path:v.path||'/',host:v.host||'',mode:v.type||'auto',serviceName:v.path||'',alpn:v.alpn||'',allowInsecure:v.insecure||'0'}))u.searchParams.set(k,String(value));return xrayUri(u,source);}
     return wrap(p,source);
   }
   if(line.startsWith('ss://')) {
     let value=line.slice(5), hash=value.indexOf('#'); const name=hash<0?'Shadowsocks':decodeURIComponent(value.slice(hash+1));value=hash<0?value:value.slice(0,hash);
     if(!value.includes('@')) value=base64(value);
-    const u=new URL('ss://'+value);if(u.searchParams.has('plugin'))throw Error('SS 插件链接请使用包含插件配置的 YAML 导入');
+    const u=new URL('ss://'+value);
     let auth=decodeURIComponent(u.username)+(u.password?':'+decodeURIComponent(u.password):'');if(!auth.includes(':'))auth=base64(auth);
-    const split=auth.indexOf(':');return wrap({name,type:'ss',server:u.hostname.replace(/^\[|\]$/g,''),port:Number(u.port),cipher:auth.slice(0,split),password:auth.slice(split+1),udp:true},source);
+    const split=auth.indexOf(':');return wrap(Share.ssPlugin({name,type:'ss',server:u.hostname.replace(/^\[|\]$/g,''),port:Number(u.port),cipher:auth.slice(0,split),password:auth.slice(split+1),udp:true},u.searchParams.get('plugin')),source);
   }
   const u=new URL(line);const type=u.protocol.slice(0,-1);const q=u.searchParams;
-  const p={name:decodeURIComponent(u.hash.slice(1))||`${u.hostname}:${u.port}`,type:type==='hy2'?'hysteria2':type,server:u.hostname.replace(/^\[|\]$/g,''),port:Number(u.port||443),udp:true};
-  if(['vless','trojan'].includes(type)) {
+  const p={name:decodeURIComponent(u.hash.slice(1))||`${u.hostname}:${u.port}`,type:type==='hy2'?'hysteria2':type==='https'?'http':type,server:u.hostname.replace(/^\[|\]$/g,''),port:Number(u.port||(type==='socks5'?1080:type==='http'?80:443)),udp:true};
+  if(['vless','trojan','vmess'].includes(type)) {
     const network=q.get('type')||'tcp'; const security=q.get('security')||(type==='trojan'?'tls':'none');
     if(!['tcp','raw','ws','grpc'].includes(network)) return xrayUri(u,source);
     p.tls=security!=='none';p.servername=q.get('sni')||q.get('peer')||p.server;p['client-fingerprint']=q.get('fp')||'chrome';
     if(q.get('allowInsecure')==='1')p['skip-cert-verify']=true;
-    if(type==='vless'){p.uuid=decodeURIComponent(u.username);if(q.get('flow'))p.flow=q.get('flow');if(q.get('encryption') && q.get('encryption')!=='none')return xrayUri(u,source);}
+    if(type==='vmess'){p.uuid=decodeURIComponent(u.username);p.cipher=q.get('encryption')||'auto';p.alterId=Number(q.get('alterId')||0);}
+    else if(type==='vless'){p.uuid=decodeURIComponent(u.username);if(q.get('flow'))p.flow=q.get('flow');if(q.get('encryption') && q.get('encryption')!=='none')return xrayUri(u,source);}
     else p.password=decodeURIComponent(u.username);
     if(security==='reality')p['reality-opts']={'public-key':q.get('pbk')||'', 'short-id':q.get('sid')||''};
     if(network==='ws'){p.network='ws';p['ws-opts']={path:q.get('path')||'/',headers:{Host:q.get('host')||p.server}};}
     if(network==='grpc'){p.network='grpc';p['grpc-opts']={'grpc-service-name':q.get('serviceName')||''};}
   } else if(['hy2','hysteria2'].includes(type)) {p.password=decodeURIComponent(u.username);p.sni=q.get('sni')||p.server;p['skip-cert-verify']=q.get('insecure')==='1';if(q.get('obfs')){p.obfs=q.get('obfs');p['obfs-password']=q.get('obfs-password')||'';}}
-  else if(['socks5','http'].includes(type)){p.username=decodeURIComponent(u.username);p.password=decodeURIComponent(u.password);}
+  else if(['socks5','http','https'].includes(type)){p.username=decodeURIComponent(u.username);p.password=decodeURIComponent(u.password);if(type==='https'){p.tls=true;p.sni=q.get('sni')||p.server;p['skip-cert-verify']=q.get('allowInsecure')==='1';}}
   else throw Error(`暂不支持的链接类型：${type}`);
   return wrap(p,source);
 }
 function xrayUri(u,source){
   const q=u.searchParams, protocol=u.protocol.slice(0,-1), network=q.get('type')||'tcp';
   if(!['tcp','raw','ws','grpc','xhttp','httpupgrade','kcp'].includes(network))throw Error(`尚未实现该传输格式：${network}`);
-  const host=u.hostname.replace(/^\[|\]$/g,''); const user=protocol==='vless'?{id:decodeURIComponent(u.username),encryption:q.get('encryption')||'none',...(q.get('flow')?{flow:q.get('flow')}:{})}:{password:decodeURIComponent(u.username)};
+  const host=u.hostname.replace(/^\[|\]$/g,'');const user=['vless','vmess'].includes(protocol)?{id:decodeURIComponent(u.username),...(protocol==='vless'?{encryption:q.get('encryption')||'none',...(q.get('flow')?{flow:q.get('flow')}:{})}:{security:q.get('encryption')||'auto',alterId:Number(q.get('alterId')||0)})}:{password:decodeURIComponent(u.username)};
   const stream={network,security:q.get('security')||(protocol==='trojan'?'tls':'none')};
   if(stream.security==='reality')stream.realitySettings={serverName:q.get('sni')||host,fingerprint:q.get('fp')||'chrome',publicKey:q.get('pbk')||'',shortId:q.get('sid')||'',spiderX:q.get('spx')||'/'};
   if(stream.security==='tls')stream.tlsSettings={serverName:q.get('sni')||host,allowInsecure:q.get('allowInsecure')==='1',fingerprint:q.get('fp')||'chrome'};
   if(network==='xhttp')stream.xhttpSettings={host:q.get('host')||'',path:q.get('path')||'/',mode:q.get('mode')||'auto'};
   if(network==='httpupgrade')stream.httpupgradeSettings={host:q.get('host')||host,path:q.get('path')||'/'};
   if(network==='kcp')throw Error('KCP 链接参数存在多种格式，请改用 Xray JSON 导入');
-  const out={protocol,settings:protocol==='vless'?{vnext:[{address:host,port:Number(u.port||443),users:[user]}]}:{servers:[{address:host,port:Number(u.port||443),...user}]},streamSettings:stream};
+  const out={protocol,settings:['vless','vmess'].includes(protocol)?{vnext:[{address:host,port:Number(u.port||443),users:[user]}]}:{servers:[{address:host,port:Number(u.port||443),...user}]},streamSettings:stream};
   return {id:randomUUID(),name:cleanName(decodeURIComponent(u.hash.slice(1))||host),source,preference:'auto',xray:out};
 }
 function parseProfile(content,source='本地导入') {
   if(typeof content!=='string'||content.length>8*1024*1024)throw Error('导入内容为空或超过 8 MB');
-  let text=content.trim();if(!text)throw Error('导入内容为空');
+  let text=Share.unpack(content);if(!text)throw Error('导入内容为空');
   if(!text.includes('://')&&!/^(\{|\[|proxies\s*:)/.test(text)&&/^[\w+/=\s-]+$/.test(text)) {const decoded=base64(text);if(decoded.includes('://'))text=decoded;}
   const nodes=[],warnings=[];
-  if(/^[a-z0-9]+:\/\//i.test(text)) {
+  if(/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) {
     for(const [i,line] of text.split(/\r?\n/).entries()){if(!line.trim())continue;try{nodes.push(uri(line.trim(),source));}catch(e){warnings.push(`第 ${i+1} 行：${e.message}`);}}
   } else {
     const doc=YAML.parseDocument(text,{maxAliasCount:50,uniqueKeys:true});if(doc.errors.length)throw Error('配置格式错误：'+doc.errors[0].message);

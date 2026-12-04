@@ -1,14 +1,9 @@
 (function(root,factory){var api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.ZyxQr=api;})(typeof globalThis!=='undefined'?globalThis:window,function(){
   'use strict';
   var active=null;
-  function classify(text){
-    text=String(text||'').replace(/^\uFEFF/,'').trim();if(!text||text.length>1024*1024)throw Error('二维码内容为空或过长');
-    if(/^(clash|clashmeta|mihomo):\/\/install-config/i.test(text)){var link=new URL(text),url=link.searchParams.get('url');if(!url)throw Error('二维码中缺少订阅地址');var result=classify(url);if(result.kind!=='subscription')throw Error('订阅二维码中的地址无效');result.name=link.searchParams.get('name')||'';return result;}
-    if(/^https?:\/\//i.test(text)){var u=new URL(text);if(!u.hostname)throw Error('二维码地址无效');return {kind:u.username||u.password?'node':'subscription',value:text,name:''};}
-    if(/^(vless|vmess|trojan|ss|ssr|hy2|hysteria2|hysteria|tuic|socks5|anytls|wireguard):\/\//i.test(text)||/^proxies\s*:/.test(text))return {kind:'node',value:text,name:''};
-    if(/^\{/.test(text)){try{var config=JSON.parse(text);if(Array.isArray(config.proxies)||Array.isArray(config.outbounds))return {kind:'node',value:text,name:''};}catch(ignore){}}
-    throw Error('已识别二维码，但内容不是支持的节点或订阅链接');
-  }
+  var share=typeof ZyxShare!=='undefined'?ZyxShare:(typeof require==='function'?require('./share-codec.js'):null);
+  function classify(text){if(!share)throw Error('分享格式组件未加载');return share.classify(text);}
+
   function decodePixels(data,width,height){if(typeof jsQR!=='function')throw Error('二维码识别组件未加载');var result=jsQR(data,width,height,{inversionAttempts:'attemptBoth'});return result?result.data:null;}
   // Preserve dense node QR detail and retry a centre crop at its native scale.
   async function decodeSource(source,width,height,canvas){

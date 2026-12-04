@@ -67,7 +67,7 @@ document.addEventListener('click',async e=>{
   try{
     if(a==='cancel'){closeModal();return;}
 
-    if(a==='scanQr'){if($('#modal').open)closeModal();ZyxQr.open({onResult:r=>r.kind==='subscription'?subscriptionModal(r.value,r.name):importModal(r.value),onError:toast});return;}
+    if(a==='scanQr'){if($('#modal').open)closeModal();ZyxQr.open({onResult:r=>ZyxShare.route(r,{node:importModal,subscription:subscriptionModal,modal}),onError:toast});return;}
     if(a==='manageGroups'){modal('管理分组',ZyxGroups.manage(S));return;}
     if(a==='newGroup'||a==='editGroup'){modal(a==='newGroup'?'新建分组':'重命名分组',ZyxGroups.form(S,a==='editGroup'?id:null));return;}
     if(a==='toggleGroup'||a==='collapseGroups'||a==='expandGroups'){let ids=ZyxGroups.expanded(S);if(a==='collapseGroups')ids=[];else if(a==='expandGroups')ids=ZyxGroups.list(S).map(g=>g.id);else ids=ids.includes(id)?ids.filter(x=>x!==id):ids.concat(id);await call('groupExpansion',{ids});await refresh();return;}

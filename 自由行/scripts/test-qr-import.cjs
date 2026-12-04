@@ -1,4 +1,4 @@
-﻿// Optional QR_PRIVATE_IMAGE is read locally only. No QR contents enter reports.
+// Optional QR_PRIVATE_IMAGE is read locally only. No QR contents enter reports.
 const {app,BrowserWindow,ipcMain}=require('electron'),fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict');
 const {parseProfile}=require('../src/profiles.cjs'),qrcode=require('qrcode-generator');
 const root=path.resolve(__dirname,'..'),mobile=path.resolve(root,'../自由行安卓版');
@@ -28,7 +28,7 @@ app.whenReady().then(async()=>{
    await js(`{const b=atob(${JSON.stringify(photo.toString('base64'))}),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);const dt=new DataTransfer();dt.items.add(new File([a],'test.jpg',{type:'image/jpeg'}));const el=document.querySelector('.qr-dialog input');el.files=dt.files;el.dispatchEvent(new Event('change'));}`);
    for(let i=0;i<100&&!await js(`!!document.querySelector('#modal[open] #import-form') && !document.querySelector('.qr-dialog[open]')`);i++)await wait(50);
    assert.equal(await js(`!!document.querySelector('#modal[open] #import-form') && !document.querySelector('.qr-dialog[open]')`),true,platform+' photo did not reach import confirmation');
-   const text=await js(`document.querySelector('#import-form [name=text]').value`),parsed=parseProfile(text);assert.equal(parsed.nodes.length,1);assert.equal(parsed.nodes[0].mihomo?.type||parsed.nodes[0].xray?.protocol,'vless');
+   const text=await js(`document.querySelector('#import-form [name=text]').value`),parsed=parseProfile(text);assert.equal(parsed.nodes.length,1);assert.equal(parsed.nodes[0].mihomo?.type||parsed.nodes[0].xray?.protocol,process.env.QR_PRIVATE_EXPECTED_TYPE||'vless');
    const before=imports;await js(`document.querySelector('#import-form').requestSubmit()`);await wait(400);assert.equal(imports,before+1);
   }
   reports.push({platform,passed:true,syntheticDenseVmess:true,userPhotosImported:photos.length,networkRequired:false});win.destroy();

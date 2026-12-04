@@ -26,10 +26,10 @@ public final class Profiles {
     JSONObject c=copy(out);c.remove("tag");return obj("id",UUID.randomUUID().toString(),"name",name(label),"source",source,"preference","auto","xray",c);
   }
   public static Result parse(String text,String source)throws Exception{
-    if(text==null||text.length()>8*1024*1024)throw new Exception("内容过大，最多 8 MB");text=text.trim();if(text.isEmpty())throw new Exception("内容为空");
+    if(text==null||text.length()>8*1024*1024)throw new Exception("内容过大，最多 8 MB");text=ShareLinks.unpack(text);if(text.isEmpty())throw new Exception("内容为空");
     if(!text.contains("://")&&text.matches("[A-Za-z0-9+/=_\\s-]+")){try{String d=b64(text);if(d.contains("://"))text=d;}catch(Exception ignored){}}
     Result r=new Result();
-    if(text.matches("(?s)^[a-zA-Z0-9]+://.*")){
+    if(text.matches("(?s)^[a-zA-Z][a-zA-Z0-9+.-]*://.*")){
       int i=0;for(String line:text.split("\\r?\\n")){i++;if(line.trim().isEmpty())continue;try{JSONObject n=link(line.trim(),source);n.put("shareUri",line.trim());r.nodes.put(n);}catch(Exception e){r.warnings.put("第 "+i+" 行："+e.getMessage());}}
     }else{
       LoaderOptions opts=new LoaderOptions();opts.setMaxAliasesForCollections(30);opts.setCodePointLimit(8*1024*1024);opts.setAllowDuplicateKeys(false);
@@ -48,29 +48,31 @@ public final class Profiles {
     if(r.nodes.length()==0)throw new Exception(r.warnings.length()>0?r.warnings.getString(0):"没有可用节点");if(r.nodes.length()>300)throw new Exception("单次最多导入 300 个节点");return r;
   }
   static JSONObject link(String text,String source)throws Exception{
-    if(text.startsWith("vmess://")){
+    text=ShareLinks.normalize(text);JSONObject extra=ShareLinks.extra(text);if(extra!=null)return wrap(extra,source);
+    if(text.startsWith("vmess://")&&!text.contains("@")){
       JSONObject v=new JSONObject(b64(text.substring(8)));String net=v.optString("net","tcp");JSONObject p=obj("name",v.optString("ps","VMess"),"type","vmess","server",v.getString("add"),"port",v.getInt("port"),"uuid",v.getString("id"),"alterId",v.optInt("aid"),"cipher",v.optString("scy","auto"),"udp",true,"tls",v.optString("tls").equals("tls"),"servername",v.optString("sni",v.optString("host")),"client-fingerprint",v.optString("fp","chrome"));
-      transport(p,net,v.optString("path","/"),v.optString("host"),v.optString("path"));return wrap(p,source);
+      if(!Arrays.asList("tcp","raw","ws","grpc").contains(net)){Map<String,String> q=new HashMap<>();q.put("type",net);q.put("security",v.optString("tls","none"));q.put("encryption",v.optString("scy","auto"));q.put("alterId",String.valueOf(v.optInt("aid")));q.put("sni",v.optString("sni",v.optString("host",v.getString("add"))));q.put("fp",v.optString("fp","chrome"));q.put("path",v.optString("path","/"));q.put("host",v.optString("host"));q.put("mode",v.optString("type","auto"));return xrayLink("vmess",v.getString("id"),v.getString("add"),v.getInt("port"),v.optString("ps","VMess"),q,source);}transport(p,net,v.optString("path","/"),v.optString("host"),v.optString("path"));return wrap(p,source);
     }
     if(text.startsWith("ss://")){
       String body=text.substring(5),label="Shadowsocks";int hash=body.indexOf('#');if(hash>=0){label=decode(body.substring(hash+1));body=body.substring(0,hash);}if(!body.contains("@"))body=b64(body);
-      URI u=new URI("ss://"+body);if(query(u).containsKey("plugin"))throw new Exception("SS 插件请使用原生 YAML 导入");String auth=decode(u.getRawUserInfo());if(!auth.contains(":"))auth=b64(auth);int pos=auth.indexOf(':');if(pos<1)throw new Exception("SS 认证格式无效");
-      return wrap(obj("name",label,"type","ss","server",u.getHost(),"port",u.getPort(),"cipher",auth.substring(0,pos),"password",auth.substring(pos+1),"udp",true),source);
+      URI u=new URI("ss://"+body);String auth=decode(u.getRawUserInfo());if(!auth.contains(":"))auth=b64(auth);int pos=auth.indexOf(':');if(pos<1)throw new Exception("SS 认证格式无效");
+      return wrap(ShareLinks.ssPlugin(obj("name",label,"type","ss","server",u.getHost(),"port",u.getPort(),"cipher",auth.substring(0,pos),"password",auth.substring(pos+1),"udp",true),query(u).get("plugin")),source);
     }
     URI u=new URI(text);String type=u.getScheme().toLowerCase(Locale.ROOT);Map<String,String> q=query(u);String server=u.getHost();if(server==null)throw new Exception("节点地址无效");server=server.replaceAll("^\\[|\\]$","");
-    int port=u.getPort()>0?u.getPort():443;String label=u.getRawFragment()!=null?decode(u.getRawFragment()):server;
-    String user=decode(u.getRawUserInfo()==null?"":u.getRawUserInfo());JSONObject p=obj("name",label,"type",type.equals("hy2")?"hysteria2":type,"server",server,"port",port,"udp",true);
-    if(type.equals("vless")||type.equals("trojan")){
+    int port=u.getPort()>=0?u.getPort():type.equals("socks5")?1080:type.equals("http")?80:443;String label=u.getRawFragment()!=null?decode(u.getRawFragment()):server;
+    String user=decode(u.getRawUserInfo()==null?"":u.getRawUserInfo());JSONObject p=obj("name",label,"type",type.equals("hy2")?"hysteria2":type.equals("https")?"http":type,"server",server,"port",port,"udp",true);
+    if(type.equals("vless")||type.equals("trojan")||type.equals("vmess")){
       String network=q.getOrDefault("type","tcp"),security=q.getOrDefault("security",type.equals("trojan")?"tls":"none");
-      if(network.equals("xhttp")||network.equals("httpupgrade")||!q.getOrDefault("encryption","none").equals("none"))return xrayLink(type,user,server,port,label,q,source);
-      if(type.equals("vless")){p.put("uuid",user);if(q.containsKey("flow"))p.put("flow",q.get("flow"));}else p.put("password",user);
+      if(network.equals("xhttp")||network.equals("httpupgrade")||type.equals("vless")&&!q.getOrDefault("encryption","none").equals("none"))return xrayLink(type,user,server,port,label,q,source);
+      if(type.equals("vmess")){p.put("uuid",user);p.put("cipher",q.getOrDefault("encryption","auto"));p.put("alterId",Integer.parseInt(q.getOrDefault("alterId","0")));}
+      else if(type.equals("vless")){p.put("uuid",user);if(q.containsKey("flow"))p.put("flow",q.get("flow"));}else p.put("password",user);
       p.put("tls",!security.equals("none"));p.put("servername",q.getOrDefault("sni",q.getOrDefault("peer",server)));p.put("client-fingerprint",q.getOrDefault("fp","chrome"));
       if(q.getOrDefault("allowInsecure","0").equals("1"))p.put("skip-cert-verify",true);
       if(security.equals("reality"))p.put("reality-opts",obj("public-key",q.getOrDefault("pbk",""),"short-id",q.getOrDefault("sid","")));
       transport(p,network,q.getOrDefault("path","/"),q.getOrDefault("host",server),q.getOrDefault("serviceName",""));
     }else if(type.equals("hysteria2")||type.equals("hy2")){
       p.put("password",user);p.put("sni",q.getOrDefault("sni",server));p.put("skip-cert-verify",q.getOrDefault("insecure","0").equals("1"));if(q.containsKey("obfs")){p.put("obfs",q.get("obfs"));p.put("obfs-password",q.getOrDefault("obfs-password",""));}
-    }else if(type.equals("socks5")||type.equals("http")){int i=user.indexOf(':');p.put("username",i>=0?user.substring(0,i):user);p.put("password",i>=0?user.substring(i+1):"");}
+    }else if(type.equals("socks5")||type.equals("http")||type.equals("https")){if(type.equals("https")){p.put("tls",true);p.put("sni",q.getOrDefault("sni",server));p.put("skip-cert-verify",q.getOrDefault("allowInsecure","0").equals("1"));}int i=user.indexOf(':');p.put("username",i>=0?user.substring(0,i):user);p.put("password",i>=0?user.substring(i+1):"");}
     else throw new Exception("暂不支持链接协议："+type);
     return wrap(p,source);
   }
@@ -88,7 +90,7 @@ public final class Profiles {
     else if(network.equals("ws"))stream.put("wsSettings",obj("path",q.getOrDefault("path","/"),"headers",obj("Host",q.getOrDefault("host",server))));
     else if(network.equals("grpc"))stream.put("grpcSettings",obj("serviceName",q.getOrDefault("serviceName","")));
     else if(!network.equals("tcp")&&!network.equals("raw"))throw new Exception("暂不支持传输："+network);
-    JSONObject settings;if(protocol.equals("vless")){JSONObject auth=obj("id",user,"encryption",q.getOrDefault("encryption","none"));if(q.containsKey("flow"))auth.put("flow",q.get("flow"));settings=obj("vnext",arr(obj("address",server,"port",port,"users",arr(auth))));}else settings=obj("servers",arr(obj("address",server,"port",port,"password",user)));
+    JSONObject settings;if(protocol.equals("vless")||protocol.equals("vmess")){JSONObject auth=obj("id",user);if(protocol.equals("vless")){auth.put("encryption",q.getOrDefault("encryption","none"));if(q.containsKey("flow"))auth.put("flow",q.get("flow"));}else{auth.put("security",q.getOrDefault("encryption","auto"));auth.put("alterId",Integer.parseInt(q.getOrDefault("alterId","0")));}settings=obj("vnext",arr(obj("address",server,"port",port,"users",arr(auth))));}else settings=obj("servers",arr(obj("address",server,"port",port,"password",user)));
     return rawXray(obj("protocol",protocol,"settings",settings,"streamSettings",stream),label,source);
   }
   public static JSONObject toXray(JSONObject node)throws Exception{
