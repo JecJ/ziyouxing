@@ -41,6 +41,21 @@ public final class MainActivity extends Activity {
   private void push(){if(!ready||!foreground||pushQueued||worker.isShutdown())return;pushQueued=true;worker.execute(()->{try{if(!foreground){pushQueued=false;return;}JSONObject s=state();runOnUiThread(()->{pushQueued=false;if(!ready||!foreground)return;theme(s);web.evaluateJavascript("window.receiveState("+s.toString()+")",null);});}catch(Exception e){pushQueued=false;notice("本地资料读取失败，请保留应用资料后重试。");}});}
   private void notice(String s){runOnUiThread(()->{if(ready&&foreground)web.evaluateJavascript("window.notice("+JSONObject.quote(s)+")",null);else deferredNotice=s;});}
   final class Bridge {
+    @JavascriptInterface public String cameraHints(){
+      JSONArray ids=new JSONArray();
+      if(checkSelfPermission(android.Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)return ids.toString();
+      try{
+        android.hardware.camera2.CameraManager manager=(android.hardware.camera2.CameraManager)getSystemService(CAMERA_SERVICE);
+        for(String id:manager.getCameraIdList()){
+          android.hardware.camera2.CameraCharacteristics info=manager.getCameraCharacteristics(id);
+          Integer facing=info.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING);
+          int[] caps=info.get(android.hardware.camera2.CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
+          boolean preview=false;if(caps!=null)for(int cap:caps)if(cap==android.hardware.camera2.CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE)preview=true;
+          if(preview&&facing!=null&&facing==android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK)ids.put(id);
+        }
+      }catch(Exception ignored){}
+      return ids.toString();
+    }
     @JavascriptInterface public void post(String message){if(message==null||message.length()>9*1024*1024)return;ExecutorService executor;try{executor=new JSONObject(message).optString("action").equals("testNode")?testWorker:worker;}catch(Exception invalid){return;}executor.execute(()->{JSONObject request=null;try{request=new JSONObject(message);Object value=action(request.getString("action"),request.optJSONObject("payload")!=null?request.getJSONObject("payload"):new JSONObject());respond(request,obj("ok",true,"value",value==null?JSONObject.NULL:value));}catch(Throwable e){if(request!=null)try{respond(request,obj("ok",false,"error",TunnelService.safeError(e)));}catch(Exception ignored){}}});}
   }
   private void respond(JSONObject request,JSONObject result)throws Exception{result.put("id",request.get("id"));String reply="window.receiveReply("+result.toString()+")";runOnUiThread(()->{if(isFinishing()||isDestroyed())return;if(ready&&foreground)web.evaluateJavascript(reply,null);else deferredReplies.addLast(reply);});push();}

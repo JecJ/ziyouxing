@@ -35,14 +35,22 @@
     if(typeof ZyxQrAdvanced!=='undefined'){var text=await ZyxQrAdvanced.decode({data:data,width:width,height:height});if(text)return text;}
     return decodePixels(data,width,height);
   }
-  async function nativeText(source){
-    if(typeof BarcodeDetector!=='function')return null;
-    try{var detector=new BarcodeDetector({formats:['qr_code']}),codes=await Promise.race([detector.detect(source),new Promise(function(resolve){setTimeout(function(){resolve([]);},700);})]);return codes.length?codes[0].rawValue:null;}catch(ignore){return null;}
-  }
+  // Android WebView may crash its GPU process while binding BarcodeDetector's
+  // Play Services provider. JavaScript try/catch cannot catch that native crash.
+  // Use the bundled offline worker for both camera frames and image imports.
   async function decodeImageFile(file){
     if(!file||file.size>20*1024*1024)throw Error('请选择 20 MB 以内的二维码图片');
     var url=URL.createObjectURL(file),image=new Image();
-    try{await new Promise(function(resolve,reject){image.onload=resolve;image.onerror=function(){reject(Error('图片无法读取，请使用 PNG、JPEG 或 WebP'));};image.src=url;});var text=await nativeText(image)||await decodeSource(image,image.naturalWidth,image.naturalHeight);if(!text)throw Error('未找到二维码，请选择完整原图，或放大二维码后重试');return classify(text);}finally{URL.revokeObjectURL(url);if(!active)releaseDecoder();}
+    try{await new Promise(function(resolve,reject){image.onload=resolve;image.onerror=function(){reject(Error('图片无法读取，请使用 PNG、JPEG 或 WebP'));};image.src=url;});var text=await decodeSource(image,image.naturalWidth,image.naturalHeight);if(!text)throw Error('未找到二维码，请选择完整原图，或放大二维码后重试');return classify(text);}finally{URL.revokeObjectURL(url);if(!active)releaseDecoder();}
+  }
+  function chooseCamera(devices){
+    var hints=[];
+    if(typeof Native!=='undefined'&&typeof Native.cameraHints==='function')try{hints=JSON.parse(Native.cameraHints());}catch(ignore){}
+    for(var i=0;i<hints.length;i++){
+      var id=String(hints[i]),match=devices.find(function(d){var label=(d.label||'').toLowerCase();return label.indexOf(('camera '+id+',').toLowerCase())>=0||label.indexOf(('camera2 '+id+',').toLowerCase())>=0||label===id;});
+      if(match)return match;
+    }
+    return devices.find(function(d){return /back|rear|environment|后置|背面/i.test(d.label||'');})||devices[0];
   }
   function stop(after){if(!active){releaseDecoder();if(after)after();return;}var old=active;active=null;old.cancelled=true;if(old.resizeObserver)old.resizeObserver.disconnect();if(old.positionSweep&&typeof window!=='undefined')window.removeEventListener('resize',old.positionSweep);releaseDecoder();clearTimeout(old.timer);if(old.stream)old.stream.getTracks().forEach(function(t){t.stop();});var done=function(){old.dialog.remove();if(typeof after==='function')after();};if(typeof ZyxDialogMotion!=='undefined')ZyxDialogMotion.close(old.dialog,done);else{if(old.dialog.open)old.dialog.close();done();}}
   function pause(){if(!active)return;var c=active;c.paused=true;releaseDecoder();c.dialog.setAttribute('data-camera','paused');c.generation++;clearTimeout(c.timer);if(c.stream){c.stream.getTracks().forEach(function(t){t.stop();});c.stream=null;}c.dialog.querySelector('.qr-status').textContent='相机已暂停，返回后会继续扫描。';}
@@ -63,6 +71,12 @@
     if(typeof ResizeObserver==='function'){current.resizeObserver=new ResizeObserver(current.positionSweep);current.resizeObserver.observe(dialog.querySelector('.qr-preview'));current.resizeObserver.observe(dialog.querySelector('.qr-actions'));}
     if(typeof window!=='undefined')window.addEventListener('resize',current.positionSweep);
     function fail(error){if(current.cancelled)return;dialog.setAttribute('data-camera',current.stream?'running':'error');status.hidden=false;cameraButton.hidden=!!current.stream;status.textContent=error.message||String(error);if(options.onError)options.onError(status.textContent);}
+    function cameraLost(){
+      if(current.cancelled||current.paused||!current.stream)return;
+      current.wanted=false;current.generation++;clearTimeout(current.timer);current.timer=null;releaseDecoder();
+      var stream=current.stream;current.stream=null;stream.getTracks().forEach(function(t){t.stop();});video.srcObject=null;placeholder.hidden=false;
+      fail(Error('相机无法启动，请重试或选择图片识别。'));
+    }
     function found(result){if(current.cancelled)return;status.textContent='已识别，正在打开导入确认…';stop(function(){if(options.onResult)options.onResult(result);});}
     dialog.addEventListener('cancel',function(e){e.preventDefault();stop();});dialog.querySelector('[data-qr="close"]').onclick=function(){stop();};
     dialog.querySelector('[data-qr="image"]').onclick=function(){input.click();};
@@ -71,12 +85,34 @@
       current.wanted=true;if(current.cancelled||current.paused||current.stream||current.starting)return;
       if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){fail(Error('当前设备无法使用相机，请选择二维码图片'));return;}status.hidden=true;cameraButton.hidden=true;dialog.setAttribute('data-camera','starting');current.starting=true;var generation=++current.generation;cameraButton.disabled=true;status.textContent='正在请求相机权限…';
       try{
-        var stream;try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});}catch(e){if(e.name!=='OverconstrainedError'&&e.name!=='NotFoundError')throw e;stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});}
-        if(current.cancelled||current.paused||generation!==current.generation){stream.getTracks().forEach(function(t){t.stop();});return;}current.stream=stream;status.hidden=true;cameraButton.hidden=true;video.srcObject=stream;await video.play();if(!current.paused&&!current.cancelled&&generation===current.generation)dialog.setAttribute('data-camera','running');placeholder.hidden=true;status.textContent='对准二维码，识别后会进入导入确认。';cameraButton.textContent='正在扫描';
+        // Avoid WebRTC choosing an auxiliary vendor camera for an ideal rear-facing request.
+        // Prefer the first enumerated rear camera, then the browser's first camera.
+        var videoOptions={width:{ideal:1280},height:{ideal:720},frameRate:{ideal:24,max:30}},selected;
+        if(typeof navigator.mediaDevices.enumerateDevices==='function')try{
+          var devices=(await navigator.mediaDevices.enumerateDevices()).filter(function(d){return d.kind==='videoinput';});
+          selected=chooseCamera(devices);
+          if(selected&&selected.deviceId&&selected.deviceId!=='default')videoOptions.deviceId={exact:selected.deviceId};
+        }catch(ignore){}
+        if(current.cancelled||current.paused||generation!==current.generation)return;
+        var stream;try{stream=await navigator.mediaDevices.getUserMedia({video:videoOptions,audio:false});}catch(e){if(e.name!=='OverconstrainedError'&&e.name!=='NotFoundError')throw e;stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});}
+        if(current.cancelled||current.paused||generation!==current.generation){stream.getTracks().forEach(function(t){t.stop();});return;}current.stream=stream;
+        // Labels are hidden before the first WebView permission grant. Re-select
+        // once after permission so a warm-up/default camera cannot become sticky.
+        var available=null;
+        if(typeof navigator.mediaDevices.enumerateDevices==='function')try{available=(await navigator.mediaDevices.enumerateDevices()).filter(function(d){return d.kind==='videoinput';});}catch(ignore){}
+        if(current.cancelled||current.paused||generation!==current.generation){stream.getTracks().forEach(function(t){t.stop();});return;}
+        var preferred=available&&chooseCamera(available),track=stream.getVideoTracks?stream.getVideoTracks()[0]:null,settings=track&&track.getSettings?track.getSettings():{};
+        if(preferred&&preferred.deviceId&&preferred.deviceId!=='default'&&settings.deviceId&&settings.deviceId!==preferred.deviceId){
+          stream.getTracks().forEach(function(t){t.stop();});current.stream=null;videoOptions.deviceId={exact:preferred.deviceId};
+          stream=await navigator.mediaDevices.getUserMedia({video:videoOptions,audio:false});
+          if(current.cancelled||current.paused||generation!==current.generation){stream.getTracks().forEach(function(t){t.stop();});return;}current.stream=stream;
+        }
+var cameraTrack=stream.getVideoTracks?stream.getVideoTracks()[0]:null;if(cameraTrack&&typeof cameraTrack.addEventListener==='function')cameraTrack.addEventListener('ended',cameraLost,{once:true});status.hidden=true;cameraButton.hidden=true;video.srcObject=stream;await video.play();if(!current.paused&&!current.cancelled&&generation===current.generation)dialog.setAttribute('data-camera','running');placeholder.hidden=true;status.textContent='对准二维码，识别后会进入导入确认。';cameraButton.textContent='正在扫描';
         var canvas=document.createElement('canvas'),started=Date.now(),lastError='';
         async function frame(){
           if(current.cancelled||current.paused||generation!==current.generation||!current.stream)return;
-          try{if(video.readyState>=2&&video.videoWidth){var text=await nativeText(video);if(!text)text=await decodeSource(video,video.videoWidth,video.videoHeight,canvas);if(current.cancelled||current.paused||generation!==current.generation)return;if(text){try{var result=classify(text);}catch(e){lastError=e.message;status.hidden=false;status.textContent=lastError;}if(result){found(result);return;}}}}
+          if(Date.now()-started>5000&&(video.videoWidth<16||video.videoHeight<16)){cameraLost();return;}
+          try{if(video.readyState>=2&&video.videoWidth){var text=await decodeSource(video,video.videoWidth,video.videoHeight,canvas);if(current.cancelled||current.paused||generation!==current.generation)return;if(text){try{var result=classify(text);}catch(e){lastError=e.message;status.hidden=false;status.textContent=lastError;}if(result){found(result);return;}}}}
           catch(e){if(current.cancelled||current.paused||generation!==current.generation)return;status.hidden=false;status.textContent='识别暂未成功，正在重试；也可选择二维码原图。';}
           finally{if(!current.cancelled&&!current.paused&&generation===current.generation&&current.stream)current.timer=setTimeout(frame,180);}
         }

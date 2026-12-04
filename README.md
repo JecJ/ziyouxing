@@ -14,9 +14,17 @@ Windows / Android 双内核网络客户端。源码、安装包、使用说明�
 ## 目录与版本
 
 - `自由行-蓝光版/`：本次 Windows 0.1.0 源码及说明。
-- `自由行安卓版-蓝光版/`：本次 Android 0.1.0 源码及说明，内部 versionCode 4，支持覆盖此前蓝光版。
+- `自由行安卓版-蓝光版/`：本次 Android 0.1.0 源码及说明，内部 versionCode 5，支持覆盖此前蓝光版。
 - `自由行/`、`自由行安卓版/`：原稳定版源码保留，对应 [1.1.1 发布](https://github.com/JecJ/ziyouxing/releases/tag/v1.1.1)。
 
 蓝光版具有独立应用标识和资料目录，可与原版并存。显示版本按要求统一为 0.1.0，原发布记录保留。使用与构建步骤见每个源码目录的 `使用说明.txt`。
 
 原创源码采用 GPL-3.0-or-later；第三方组件保留各自许可，Uiverse 组件归属见 THIRD-PARTY-NOTICES.txt。仓库不包含真实节点、订阅、签名私钥或用户资料，预览图片只含合成示例数据。
+
+## Android 扫码兼容性修复（内部版本 5）
+
+[原签名 Android 修复包与源码](https://github.com/JecJ/ziyouxing/releases/tag/v0.1.0-android-hotfix.1)。显示版本保持 0.1.0，内部 versionCode 升为 5；Windows 版本不变。
+
+Android 相机与图片识别统一使用自带离线解码器，避免 WebView 条码检测绑定触发 Google Play 服务清单异常。通过原生相机信息选择主后摄，并在授权后重新确认镜头；相机中断时释放资源并显示重试。
+
+验证：10 项扫码回归测试；Xiaomi 11 / Android 17 / WebView 156 真机的图片解码、主后摄 720×1280 预览和暂停/恢复/关闭通过。没有测试真实节点的 VPN 连接。可复现的真机扫码测试见 Android 源码 `test/qr-device/README.md`。
