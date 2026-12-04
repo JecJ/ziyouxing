@@ -20,6 +20,7 @@ public final class GroupTransfer {
     Groups.validate(d,id);if(id.isEmpty())throw new Exception("未分组不能删除");
     Set<String> removed=new HashSet<>();JSONArray ns=d.getJSONArray("nodes");
     if(withNodes)for(int i=0;i<ns.length();i++)if(Groups.effective(ns.getJSONObject(i)).equals(id))removed.add(ns.getJSONObject(i).getString("id"));
+    NodeBridge.checkReferences(ns,removed);
     JSONArray apps=d.getJSONArray("apps");for(int i=0;i<apps.length();i++)if(removed.contains(apps.getJSONObject(i).optString("nodeId")))throw new Exception("请先解除应用对这些节点的指定");
     if(id.startsWith("sub:")){
       String subId=id.substring(4);JSONArray keep=new JSONArray(),subs=d.getJSONArray("subscriptions");for(int i=0;i<subs.length();i++)if(!subs.getJSONObject(i).getString("id").equals(subId))keep.put(subs.get(i));d.put("subscriptions",keep);

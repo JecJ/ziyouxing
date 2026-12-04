@@ -1,3 +1,4 @@
+const {transportNode}=require('./node-bridge.cjs');
 const fs=require('node:fs/promises');const path=require('node:path');const net=require('node:net');
 const {spawn,execFile}=require('node:child_process');const {promisify}=require('node:util');const exec=promisify(execFile);
 const YAML=require('yaml');const crypto=require('node:crypto');const {buildConfig}=require('./config.cjs');const {canXray}=require('./profiles.cjs');
@@ -62,7 +63,7 @@ class Runtime {
       // Xray bridges use one contiguous local range; core validation catches conflicts before system changes.
       this.ports={mixed:state.settings.localPort||57700,api:await freePort(),dns:await freePort(),geo:await freePort(),bridge:32000+crypto.randomInt(10000)};
       await this.checkLocalPort(this.ports.mixed);await this.launch(state);
-      const selected=state.nodes.find(n=>n.id===state.selected);
+      const selected=transportNode(state);
       try{this.delay=await this.probe(state.selected);}catch(error){
         if(selected.preference==='auto'&&selected.mihomo&&canXray(selected)){
           this.log('默认连接未通过，尝试 Xray 兼容连接');await this.killCores();this.overrides[selected.id]='xray';await this.launch(state);this.delay=await this.probe(state.selected);
@@ -77,8 +78,8 @@ class Runtime {
   async refreshExitInfo(){const generation=++this.exitGeneration;this.exitInfo={pending:true};this.onChange?.();try{const result=await exitInfo(this.ports.geo);if(generation===this.exitGeneration&&this.status==='connected')this.exitInfo=result;}catch{if(generation===this.exitGeneration&&this.status==='connected')this.exitInfo={error:true};}if(generation===this.exitGeneration)this.onChange?.();}
   async poll(){if(this.status!=='connected'||this.busy)return;try{const c=await this.api('/connections');const now=Date.now(),elapsed=this.lastPoll?(now-this.lastPoll)/1000:2;this.transfer={up:Math.max(0,(c.uploadTotal-this.transfer.uploadTotal)/elapsed),down:Math.max(0,(c.downloadTotal-this.transfer.downloadTotal)/elapsed),uploadTotal:c.uploadTotal,downloadTotal:c.downloadTotal};this.lastPoll=now;this.onChange?.();}catch{}}
   async checkHealth(){if(this.busy||this.status!=='connected')return;try{this.delay=await this.probe(this.state.selected);this.failures=0;}catch{this.failures++;if(this.failures<2){this.log('连接探测未通过，下一次复查');return;}
-      const n=this.state.nodes.find(n=>n.id===this.state.selected);
-      if(n?.preference==='auto'&&n.mihomo&&canXray(n)&&!this.retried){this.retried=true;this.busy=true;this.log('连续两次探测失败，切换兼容内核；现有连接可能中断');try{await this.killCores();this.overrides[n.id]=this.mapping[n.id].engine==='xray'?'mihomo':'xray';await this.launch(this.state);this.delay=await this.probe(n.id);this.failures=0;void this.refreshExitInfo();}catch{this.lastError='兼容内核探测仍失败，已断开并恢复代理';await this.cleanup();this.status='stopped';}finally{this.busy=false;this.onChange?.();}}
+      const n=transportNode(this.state);
+      if(n?.preference==='auto'&&n.mihomo&&canXray(n)&&!this.retried){this.retried=true;this.busy=true;this.log('连续两次探测失败，切换兼容内核；现有连接可能中断');try{await this.killCores();this.overrides[n.id]=this.mapping[n.id].engine==='xray'?'mihomo':'xray';await this.launch(this.state);this.delay=await this.probe(this.state.selected);this.failures=0;void this.refreshExitInfo();}catch{this.lastError='兼容内核探测仍失败，已断开并恢复代理';await this.cleanup();this.status='stopped';}finally{this.busy=false;this.onChange?.();}}
       else {this.lastError='节点持续不可达，已断开并恢复代理';await this.stop();}
     }}
   async cleanup(){this.exitGeneration++;this.exitInfo=null;clearInterval(this.timer);clearInterval(this.health);await this.recover();await this.killCores();this.transfer={up:0,down:0,uploadTotal:0,downloadTotal:0};this.lastPoll=0;this.retried=false;for(const f of ['mihomo.yaml','xray.json'])await fs.rm(path.join(this.dir,f),{force:true});}

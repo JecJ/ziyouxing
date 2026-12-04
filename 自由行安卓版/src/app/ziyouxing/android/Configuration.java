@@ -10,15 +10,16 @@ public final class Configuration {
     String selected=state.getString("selected"),selectedTag="n-"+selected,mode=state.getJSONObject("settings").optString("mode","smart");
     int localPort=state.getJSONObject("settings").optInt("localPort",20808),geoPort=localPort==20809?20810:20809,nextBridgePort=21000;b.exitInfoPort=geoPort;
     Set<String> needed=new HashSet<>();needed.add(selected);for(int i=0;i<apps.length();i++){String id=apps.getJSONObject(i).optString("nodeId");if(!id.isEmpty())needed.add(id);}
+    for(String id:new HashSet<>(needed)){JSONObject n=NodeBridge.find(nodes,id);String upstream=n.optString("bridgeNodeId");if(!upstream.isEmpty()){NodeBridge.validate(nodes,id,upstream);needed.add(upstream);}}
     List<JSONObject> pending=new ArrayList<>();JSONObject selectedOut=null;
     for(int i=0;i<nodes.length();i++){
-      JSONObject n=nodes.getJSONObject(i);String id=n.getString("id");if(!needed.contains(id))continue;String preference=n.optString("preference","auto"),engine=overrides.getOrDefault(id,preference.equals("xray")||!n.has("mihomo")?"xray":"mihomo"),tag="n-"+id;
+      JSONObject n=nodes.getJSONObject(i);String id=n.getString("id");if(!needed.contains(id))continue;String preference=n.optString("preference","auto"),engine=!n.optString("bridgeNodeId").isEmpty()?"xray":overrides.getOrDefault(id,preference.equals("xray")||!n.has("mihomo")?"xray":"mihomo"),tag="n-"+id;
       JSONObject out;
       if(engine.equals("mihomo")){
         if(!n.has("mihomo"))throw new Exception(n.getString("name")+" 需要 Xray");JSONObject p=copy(n.getJSONObject("mihomo"));p.put("name",tag);proxies.put(p);while(nextBridgePort==localPort||nextBridgePort==geoPort)nextBridgePort++;int port=nextBridgePort++;
         listeners.put(obj("name","l-"+id,"type","socks","listen","127.0.0.1","port",port,"udp",true,"proxy",tag));
         out=obj("protocol","socks","tag",tag,"settings",obj("servers",arr(obj("address","127.0.0.1","port",port))));
-      }else{out=Profiles.toXray(n);out.put("tag",tag);}
+      }else{out=Profiles.toXray(n);out.put("tag",tag);if(!n.optString("bridgeNodeId").isEmpty()){JSONObject stream=out.optJSONObject("streamSettings");if(stream==null)stream=new JSONObject();JSONObject sockopt=stream.optJSONObject("sockopt");if(sockopt==null)sockopt=new JSONObject();sockopt.put("dialerProxy","n-"+n.getString("bridgeNodeId"));stream.put("sockopt",sockopt);out.put("streamSettings",stream);}}
       b.engines.put(id,engine);if(id.equals(selected))selectedOut=out;else pending.add(out);
     }
     if(selectedOut==null)throw new Exception("请选择可用节点");outs.put(selectedOut);for(JSONObject o:pending)outs.put(o);
