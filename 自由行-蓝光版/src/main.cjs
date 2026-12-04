@@ -1,0 +1,153 @@
+const {windowOptions,attachWindowChrome}=require('./window-chrome.cjs');
+const {normalizeLanding}=require('./landing-proxy.cjs');
+const {bridgeable,validateBridge,checkBridgeReferences}=require('./node-bridge.cjs');
+const {NodeTester}=require('./node-tester.cjs');let nodeTester;
+const {nodeEditData,editedNode}=require('./node-editor.cjs');
+const {app,BrowserWindow,ipcMain,nativeTheme,dialog,safeStorage,Tray,Menu,nativeImage}=require('electron');
+const fs=require('node:fs/promises');const path=require('node:path');const {randomUUID}=require('node:crypto');const {spawn,execFile}=require('node:child_process');const {promisify}=require('node:util');
+const {suggestedName}=require('./subscription-name.cjs');
+const {parseProfile,canXray}=require('./profiles.cjs');const {Runtime}=require('./runtime.cjs');
+const {trayStatus,trayMenu}=require('./tray.cjs');
+const {groupList,effectiveGroup,validGroup,saveGroup,deleteGroup,setExpansion,moveNodesGroup}=require('./groups.cjs');
+const {translate}=require('../ui/i18n.js');
+const {rememberConnection,shouldResume,shouldShow}=require('./startup-state.cjs');
+let trayKey='';
+let win,tray,runtime,state,storeFile,quitting=false,mutating=false;
+const smoke=process.argv.includes('--ui-smoke');
+const smokeOut=process.env.ZYX_SMOKE_OUTPUT||path.resolve(__dirname,'../test-output');
+app.setName('Ziyouxing Blueglass');
+app.setPath('userData',path.join(app.getPath('appData'),'Ziyouxing-Blueglass'));
+if(smoke)app.setPath('userData',path.join(smokeOut,'ui-profile'));
+const defaults=()=>({version:1,nodes:[],groups:[],selected:null,apps:[],rules:[],subscriptions:[],settings:{theme:'light',mode:'smart',tun:false,systemProxy:true,closeToTray:true,startAtLogin:false,silentStart:false,language:'zh-CN',localPort:57700}});
+function publicState(){const groups=groupList(state),ids=new Set(groups.map(g=>g.id));return {nodes:state.nodes.map(n=>({id:n.id,name:n.name,source:n.source,groupId:effectiveGroup(n,ids),type:n.mihomo?.type||n.xray?.protocol,preference:n.preference,bridgeable:bridgeable(n),bridgeNodeId:n.bridgeNodeId||'',supportsMihomo:!!n.mihomo,supportsXray:canXray(n)})),groups,expandedGroups:state.expandedGroups??null,selected:state.selected,apps:state.apps,rules:state.rules,subscriptions:state.subscriptions.map(s=>({id:s.id,name:s.name,updatedAt:s.updatedAt,count:state.nodes.filter(n=>n.subscriptionId===s.id).length})),settings:state.settings,dark:nativeTheme.shouldUseDarkColors,runtime:runtime.snapshot(),version:app.getVersion()};}
+function emit(){if(win&&!win.isDestroyed())win.webContents.send('zyx:state',publicState());updateTray();}
+async function trayAction(action,payload){
+  if(mutating||runtime.busy)return;
+  mutating=true;emit();
+  try{
+    await actions[action](payload);
+  }catch(error){win.show();await dialog.showMessageBox(win,{type:'error',title:'自由行',message:runtime.cleanError(error)});}
+  finally{mutating=false;emit();}
+}
+function updateTray(){
+  if(!tray||tray.isDestroyed()||!state||!runtime)return;
+  const status=trayStatus(state,runtime);
+  const key=JSON.stringify([status.kind,status.label,state.settings.mode,state.settings.tun,runtime.busy,mutating,state.settings.language]);
+  if(key===trayKey)return;trayKey=key;
+  tray.setImage(nativeImage.createFromPath(path.resolve(__dirname,'../assets',status.icon)));
+  tray.setToolTip(translate('自由行 · '+status.label,state.settings.language));
+  tray.setContextMenu(Menu.buildFromTemplate(trayMenu(state,runtime,{busy:mutating,show:()=>{win.show();win.focus();},run:a=>void trayAction(a),setting:p=>void trayAction('settings',p),quit:()=>{quitting=true;app.quit();}}).map(item=>({...item,...(item.label?{label:translate(item.label,state.settings.language)}:{})}))));
+}
+async function save(){if(!safeStorage.isEncryptionAvailable())throw Error('Windows 凭据加密不可用，无法保存节点');const encoded=safeStorage.encryptString(JSON.stringify(state));const temp=storeFile+'.tmp';await fs.writeFile(temp,encoded);await fs.rename(temp,storeFile);}
+async function load(){try{const raw=await fs.readFile(storeFile);const stored=JSON.parse(safeStorage.decryptString(raw));return {...defaults(),...stored,settings:{...defaults().settings,...stored.settings}};}catch(e){if(e.code==='ENOENT')return defaults();throw Error('本地资料无法解密，请保留资料文件并检查 Windows 用户账户。');}}
+async function disconnectBeforeEdit(){if(runtime.busy)throw Error('连接正在切换，请稍候');if(runtime.status==='connected')await runtime.stop();}
+function applyTheme(){nativeTheme.themeSource=state.settings.theme;win?.setBackgroundColor('#00000000');}
+const {subscriptionText}=require('./subscription-fetch.cjs');
+
+const actions={
+  previewImport(p){const parsed=parseProfile(String(p.text||''),'扫码导入');return {count:parsed.nodes.length,name:parsed.nodes.length===1?parsed.nodes[0].name:'',names:parsed.nodes.map(n=>n.name)};},
+  async moveNodesGroup(p){const result=moveNodesGroup(state,p);await save();return result;},
+  state:()=>publicState(),
+  async connect(){await runtime.start(state);state.resumeConnection=true;await save();return publicState();},
+  async disconnect(){await runtime.stop();state.resumeConnection=false;await save();return publicState();},
+  async importText(p){const parsed=parseProfile(String(p.text||''),String(p.name||'手动导入').slice(0,80));if(p.groupId!==undefined){validGroup(state,p.groupId);for(const n of parsed.nodes)n.groupId=p.groupId;}await disconnectBeforeEdit();state.nodes.push(...parsed.nodes);state.selected ||=parsed.nodes[0].id;await save();return {count:parsed.nodes.length,warnings:parsed.warnings};},
+  async importFile(p={}){const result=await dialog.showOpenDialog(win,{title:'导入节点文件',properties:['openFile'],filters:[{name:'节点配置',extensions:['yaml','yml','json','txt']}]});if(result.canceled)return null;const file=result.filePaths[0];const stats=await fs.stat(file);if(stats.size>8*1024*1024)throw Error('文件超过 8 MB');return actions.importText({text:await fs.readFile(file,'utf8'),name:path.basename(file),...(p.groupId!==undefined?{groupId:p.groupId}:{})});},
+  async addProxyIp(p){const v=normalizeLanding({...p,enabled:true});return actions.importText({name:p.name||'代理 IP',text:JSON.stringify({proxies:[{name:p.name||v.server,type:v.type,server:v.server,port:v.port,username:v.username,password:v.password,udp:v.type==='socks5'}]})});},
+  async saveBridge(p){const n=validateBridge(state.nodes,p.id,String(p.bridgeNodeId||'')),reconnect=runtime.status==='connected';await disconnectBeforeEdit();if(p.bridgeNodeId)n.bridgeNodeId=p.bridgeNodeId;else delete n.bridgeNodeId;await save();if(reconnect)await runtime.start(state);},
+  async saveGroup(p){const id=saveGroup(state,p);await save();return {id};},
+  async deleteGroup(p){deleteGroup(state,p.id);await save();},
+  async moveNodeGroup(p){validGroup(state,p.groupId);const n=state.nodes.find(n=>n.id===p.id);if(!n)throw Error('节点不存在');n.groupId=p.groupId;await save();},
+  nodeEditData(p){return nodeEditData(state.nodes.find(n=>n.id===p.id));},
+  async saveNode(p){const i=state.nodes.findIndex(n=>n.id===p.id);const next=editedNode(state.nodes[i],p);validateBridge(state.nodes.map(n=>n.id===next.id?next:n),next.id,next.bridgeNodeId);const reconnect=runtime.status==='connected';await disconnectBeforeEdit();state.nodes[i]=next;await save();if(reconnect)await runtime.start(state);},
+  async groupExpansion(p){setExpansion(state,p.ids);await save();},
+  async addSubscription(p){const url=String(p.url||''),response=await subscriptionText(url),manual=String(p.name||'').trim();const name=(manual||response.name).slice(0,80);const parsed=parseProfile(response.text,name);await disconnectBeforeEdit();const id=randomUUID();state.subscriptions.push({id,name,url,autoName:!manual,updatedAt:Date.now()});state.nodes.push(...parsed.nodes.map(n=>({...n,subscriptionId:id})));state.selected ||=parsed.nodes[0].id;await save();return {count:parsed.nodes.length,warnings:parsed.warnings};},
+  async updateSubscription(p){const s=state.subscriptions.find(s=>s.id===p.id);if(!s)throw Error('订阅不存在');const response=await subscriptionText(s.url);const name=s.autoName===true&&response.recognized?response.name:s.name;const parsed=parseProfile(response.text,name);await disconnectBeforeEdit();
+    const old=state.nodes.filter(n=>n.subscriptionId===s.id),selection=old.find(n=>n.id===state.selected)?.name;
+    const used=new Set();for(const n of parsed.nodes){const prev=old.find(o=>o.name===n.name&&!used.has(o.id));if(prev){used.add(prev.id);n.id=prev.id;n.preference=prev.preference;if(Object.hasOwn(prev,'groupId'))n.groupId=prev.groupId;if(prev.bridgeNodeId)n.bridgeNodeId=prev.bridgeNodeId;}n.subscriptionId=s.id;}
+    const removed=new Set(old.filter(o=>!parsed.nodes.some(n=>n.id===o.id)).map(o=>o.id));
+    checkBridgeReferences(state.nodes,removed);
+    if(state.apps.some(a=>removed.has(a.nodeId)))throw Error('更新会移除应用指定的节点，请先修改应用规则。');
+    state.nodes=state.nodes.filter(n=>n.subscriptionId!==s.id).concat(parsed.nodes);if(selection)state.selected=parsed.nodes.find(n=>n.name===selection)?.id||parsed.nodes[0].id;s.name=name;s.updatedAt=Date.now();await save();return {count:parsed.nodes.length,warnings:parsed.warnings};},
+  async deleteSubscription(p){const ids=state.nodes.filter(n=>n.subscriptionId===p.id).map(n=>n.id);checkBridgeReferences(state.nodes,ids);if(state.apps.some(a=>ids.includes(a.nodeId)))throw Error('请先解除应用对该订阅节点的指定');await disconnectBeforeEdit();state.nodes=state.nodes.filter(n=>n.subscriptionId!==p.id);state.subscriptions=state.subscriptions.filter(s=>s.id!==p.id);if(ids.includes(state.selected))state.selected=state.nodes[0]?.id||null;await save();},
+  async selectNode(p){if(!state.nodes.some(n=>n.id===p.id))throw Error('节点不存在');await disconnectBeforeEdit();state.selected=p.id;await save();},
+  async nodePreference(p){const n=state.nodes.find(n=>n.id===p.id);if(!n||!['auto','mihomo','xray'].includes(p.preference))throw Error('设置无效');if(p.preference==='mihomo'&&!n.mihomo)throw Error('该节点仅支持 Xray');if(p.preference==='xray'&&!canXray(n))throw Error('该节点不能转换到 Xray');await disconnectBeforeEdit();n.preference=p.preference;await save();},
+  async deleteNode(p){checkBridgeReferences(state.nodes,[p.id]);if(state.apps.some(a=>a.nodeId===p.id))throw Error('请先解除应用对该节点的指定');await disconnectBeforeEdit();state.nodes=state.nodes.filter(n=>n.id!==p.id);if(state.selected===p.id)state.selected=state.nodes[0]?.id||null;await save();},
+  async testNode(p){nodeTester ||= new NodeTester(runtime.resourceDir);return nodeTester.run(structuredClone(state),p.id,p.kind||'delay');},
+  async chooseApp(){const r=await dialog.showOpenDialog(win,{title:'选择应用程序',properties:['openFile'],filters:[{name:'Windows 应用',extensions:['exe']}]});if(r.canceled)return null;const file=r.filePaths[0];return {name:path.basename(file,'.exe'),process:path.basename(file),path:file};},
+  async runningApps(){const {stdout}=await promisify(execFile)('powershell.exe',['-NoProfile','-NonInteractive','-Command',"[Console]::OutputEncoding=[Text.UTF8Encoding]::new(); Get-Process | Where-Object { $_.Path -and $_.MainWindowHandle -ne 0 } | Select-Object ProcessName,Path -Unique | ConvertTo-Json -Compress"],{windowsHide:true,timeout:10000,encoding:'utf8'});if(!stdout.trim())return [];return [].concat(JSON.parse(stdout)).map(p=>({name:p.ProcessName,path:p.Path,process:path.basename(p.Path)})).filter(p=>!p.process.toLowerCase().includes('ziyouxing'));},
+  async saveApp(p){if(!p.path||!path.isAbsolute(p.path)||!p.path.toLowerCase().endsWith('.exe')||/[\r\n,]/.test(p.path))throw Error('请选择有效的 EXE 文件');if(!['default','smart','direct','proxy'].includes(p.mode))throw Error('无效连接方式');if(p.nodeId&&!state.nodes.some(n=>n.id===p.nodeId))throw Error('指定节点不存在');await disconnectBeforeEdit();const item={id:p.id||randomUUID(),name:String(p.name||path.basename(p.path,'.exe')).slice(0,80),process:path.basename(p.path),path:p.path,mode:p.mode,nodeId:p.nodeId||null};const i=state.apps.findIndex(a=>a.id===item.id||a.path.toLowerCase()===item.path.toLowerCase());if(i<0)state.apps.push(item);else state.apps[i]=item;await save();},
+  async deleteApp(p){await disconnectBeforeEdit();state.apps=state.apps.filter(a=>a.id!==p.id);await save();},
+  async saveRule(p){if(!/^[a-zA-Z0-9.-]+$/.test(p.domain)||!['direct','proxy','reject'].includes(p.mode))throw Error('请输入有效域名和连接方式');await disconnectBeforeEdit();state.rules.push({id:randomUUID(),domain:p.domain.toLowerCase(),mode:p.mode});await save();},
+  async deleteRule(p){await disconnectBeforeEdit();state.rules=state.rules.filter(r=>r.id!==p.id);await save();},
+  async settings(p){const next={...state.settings},wasConnected=runtime.status==='connected';
+    if(p.localPort!==undefined){if(!Number.isInteger(p.localPort)||p.localPort<1024||p.localPort>65535)throw Error('端口须为 1024～65535 的整数');next.localPort=p.localPort;}
+    if(p.language!==undefined){if(!['zh-CN','zh-TW','en'].includes(p.language))throw Error('无效语言');next.language=p.language;}
+    if(p.theme!==undefined){if(!['light','dark','system'].includes(p.theme))throw Error('无效主题');next.theme=p.theme;}
+    if(p.mode!==undefined){if(!['smart','global','direct'].includes(p.mode))throw Error('无效模式');next.mode=p.mode;}
+    for(const k of ['tun','systemProxy','closeToTray','startAtLogin','silentStart'])if(p[k]!==undefined){if(typeof p[k]!=='boolean')throw Error('设置无效');next[k]=p[k];}
+    if(next.tun&&!state.settings.tun){const result=await promisify(execFile)('powershell.exe',['-NoProfile','-Command','[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)'],{windowsHide:true,timeout:10000});if(result.stdout.trim()!=='True')throw Error('TUN 需要管理员权限。请退出自由行，右键“以管理员身份运行”，再开启。');}
+    if(next.localPort!==state.settings.localPort)await runtime.checkLocalPort(next.localPort);
+    const topologyChanged=['tun','systemProxy','localPort'].some(k=>next[k]!==state.settings[k]);
+    if(topologyChanged)await disconnectBeforeEdit();
+    else if(next.mode!==state.settings.mode&&runtime.status==='connected')await runtime.reloadMode({...state,settings:next});
+    state.settings=next;applyTheme();if(p.startAtLogin!==undefined)app.setLoginItemSettings({openAtLogin:next.startAtLogin});await save();if(topologyChanged&&wasConnected)await runtime.start(state);return publicState();
+  },
+  async relaunchAdmin(){await disconnectBeforeEdit();const exe=app.getPath('exe');const args=app.isPackaged?[]:[app.getAppPath()];
+    const ps="Start-Process -FilePath '"+exe.replaceAll("'","''")+"'"+(args.length?" -ArgumentList '\""+args[0].replaceAll("'","''")+"\"'":'')+' -Verb RunAs -WindowStyle Hidden';
+    await promisify(execFile)('powershell.exe',['-NoProfile','-Command',ps],{windowsHide:true});quitting=true;app.quit();
+  },
+  async quit(){quitting=true;app.quit();}
+};
+if(!smoke&&!app.requestSingleInstanceLock())app.quit();
+else {
+  app.on('second-instance',()=>{win?.show();win?.focus();});
+  app.whenReady().then(async()=>{
+    const userDir=app.getPath('userData');await fs.mkdir(userDir,{recursive:true});storeFile=path.join(userDir,'profiles.encrypted');
+    state=await load();runtime=new Runtime(app.isPackaged?path.join(process.resourcesPath,'cores'):path.resolve(__dirname,'../resources'),userDir,emit);await runtime.recover();
+    win=new BrowserWindow({...windowOptions,show:shouldShow(state,smoke),width:1240,height:850,minWidth:1000,minHeight:700,title:'自由行',icon:path.resolve(__dirname,'../assets/icon.ico'),backgroundColor:'#00000000',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+    win.setMenuBarVisibility(false);attachWindowChrome(win,ipcMain);
+    win.webContents.session.setPermissionRequestHandler((contents,permission,callback,details)=>{callback(contents===win.webContents&&permission==='media'&&Array.isArray(details.mediaTypes)&&details.mediaTypes.includes('video')&&!details.mediaTypes.includes('audio'));});
+    win.webContents.session.setPermissionCheckHandler((contents,permission)=>contents===win.webContents&&permission==='media');
+    win.on('hide',()=>{if(!win.isDestroyed())void win.webContents.executeJavaScript('window.ZyxQr && window.ZyxQr.stop()').catch(()=>{});});
+    applyTheme();nativeTheme.on('updated',emit);
+    win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',e=>e.preventDefault());
+    ipcMain.handle('zyx:action',async(event,action,payload={})=>{
+      if(event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||!Object.hasOwn(actions,action))return {ok:false,error:'请求无效'};
+      const read=['state','previewImport','runningApps','testNode','chooseApp'].includes(action);if(!read&&mutating)return {ok:false,error:'操作处理中，请稍候'};
+      if(!read)mutating=true;
+      try{const value=await actions[action](payload);emit();return {ok:true,value};}catch(e){return {ok:false,error:runtime.cleanError(e)};}finally{if(!read){mutating=false;updateTray();}}
+    });
+    await win.loadFile(path.resolve(__dirname,'../ui/index.html'));
+    if(smoke){
+      const out=smokeOut;await fs.mkdir(out,{recursive:true});
+      const smokeGroup=await actions.saveGroup({name:'分组保存检查'});
+      await actions.importText({text:'socks5://192.0.2.2:1080#Group-Test',name:'测试导入',groupId:smokeGroup.id});
+      await actions.groupExpansion({ids:[smokeGroup.id]});
+      const persistedGroups=await load();if(persistedGroups.nodes.at(-1).groupId!==smokeGroup.id||!persistedGroups.expandedGroups.includes(smokeGroup.id))throw Error('分组持久化失败');
+      const smokeCount=state.nodes.length;await actions.deleteGroup({id:smokeGroup.id});if(state.nodes.length!==smokeCount)throw Error('删除分组不应删除节点');
+      const trace=async message=>fs.appendFile(path.join(out,'ui-trace.txt'),message+'\n');
+      await trace('UI loaded');
+      const checks=[];
+      for(const theme of ['light','dark','system']){await trace('Setting '+theme);await actions.settings({theme});await trace('Saved '+theme);emit();await new Promise(r=>setTimeout(r,350));const check=await win.webContents.executeJavaScript("({theme:document.documentElement.dataset.theme,errors:window.__errors||[]})");await trace('Rendered '+theme);if(check.theme!==(nativeTheme.shouldUseDarkColors?'dark':'light')||check.errors.length)throw Error('Theme rendering check failed');const persisted=await load();if(persisted.settings.theme!==theme)throw Error('Theme persistence failed');checks.push({selected:theme,...check});await fs.writeFile(path.join(out,theme+'.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());await trace('Captured '+theme);}
+      for(const page of ['nodes','apps','rules','subscriptions','settings']){await win.webContents.executeJavaScript(`document.querySelector('[data-page="${page}"]').click()`);await new Promise(r=>setTimeout(r,100));}
+      for(const theme of ['light','dark']){await actions.settings({theme});emit();await new Promise(r=>setTimeout(r,200));await fs.writeFile(path.join(out,'settings-'+theme+'.png'),(await win.webContents.capturePage()).toPNG());}
+      await win.webContents.executeJavaScript(`importModal();toast('连接未成功，请检查节点配置后重试。此提示应清晰显示在弹窗和遮罩之上。')`);
+      await new Promise(r=>setTimeout(r,250));
+      const layering=await win.webContents.executeJavaScript(`({modal:document.querySelector('#modal').open,toast:document.querySelector('#toast').matches(':popover-open')})`);
+      if(!layering.modal||!layering.toast)throw Error('提示最上层检查失败');
+      if(await win.webContents.executeJavaScript(`document.body.innerText.includes('工作空间')`))throw Error('多余导航标题仍存在');
+      const originalTun=state.settings.tun;
+      tray=new Tray(nativeImage.createFromPath(path.resolve(__dirname,'../assets/tray-off.ico')));
+      for(const [status,tun] of [['stopped',false],['connected',false],['connected',true]]){runtime.status=status;state.settings.tun=tun;const info=trayStatus(state,runtime);if(nativeImage.createFromPath(path.resolve(__dirname,'../assets',info.icon)).isEmpty())throw Error('托盘图标无法载入');updateTray();}
+      runtime.status='stopped';state.settings.tun=originalTun;tray.destroy();tray=null;
+      await fs.writeFile(path.join(out,'modal-toast.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
+      const report=await win.webContents.executeJavaScript("({title:document.title, errors:window.__errors||[], theme:document.documentElement.dataset.theme, text:document.body.innerText.slice(0,300)})");report.checks=checks;report.layering=layering;await fs.writeFile(path.join(out,'ui-report.json'),JSON.stringify(report,null,2));quitting=true;app.quit();return;
+    }
+    tray=new Tray(nativeImage.createFromPath(path.resolve(__dirname,'../assets/tray-off.ico')));updateTray();tray.on('double-click',()=>win.show());
+    win.on('close',e=>{if(!quitting&&state.settings.closeToTray){e.preventDefault();win.hide();}});
+    const watcher=spawn(process.execPath,[path.join(__dirname,'watchdog.cjs'),String(process.pid),runtime.backup,runtime.proxyScript(),runtime.childrenFile,runtime.dir],{detached:true,windowsHide:true,stdio:'ignore',env:{...process.env,ELECTRON_RUN_AS_NODE:'1'}});watcher.unref();
+    if(shouldResume(state)){runtime.log('正在恢复上次连接');try{await runtime.start(state);}catch(e){runtime.log('自动恢复连接失败，请检查节点或管理员权限');emit();}}
+  }).catch(async e=>{if(smoke){await fs.mkdir(smokeOut,{recursive:true});await fs.writeFile(path.join(smokeOut,'ui-error.txt'),String(e.stack));app.exit(1);return;}dialog.showErrorBox('自由行无法启动',String(e.message));app.exit(1);});
+  app.on('before-quit',e=>{quitting=true;if(runtime&&!runtime.finished){e.preventDefault();if(runtime.busy||nodeTester?.busy||mutating){setTimeout(()=>app.quit(),300);return;}runtime.finished=true;state.resumeConnection=rememberConnection(runtime);save().then(()=>runtime.stop()).then(()=>app.quit()).catch(()=>{runtime.finished=false;dialog.showErrorBox('请勿直接退出','恢复系统代理失败，请检查权限后重试。');quitting=false;win?.show();});}});
+  app.on('window-all-closed',()=>{if(!state?.settings.closeToTray||quitting)app.quit();});
+}

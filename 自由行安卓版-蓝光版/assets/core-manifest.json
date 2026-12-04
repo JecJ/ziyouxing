@@ -1,0 +1,14 @@
+{
+  "versions": {
+    "Mihomo": "v1.19.34",
+    "AndroidLibXrayLite": "v26.12.2",
+    "Xray": "676eaf66f8f0",
+    "SnakeYAML": "2.4"
+  },
+  "files": {
+    "native\\arm64-v8a\\libgojni.so": "447177cbff9b1cdd6bd13603e5fd1619b49983d1feec3a52edac8b982b402c0e",
+    "native\\arm64-v8a\\libmihomo.so": "1369bebba2b7a6fe971fe6ece0cb5aa18c81e49c89dd8340f43e5e7583d3da36",
+    "native\\x86_64\\libgojni.so": "cd1b553222a475f5628efabafb8e5165be15fde2ff3fe079cd73d9c71d36f1fa",
+    "native\\x86_64\\libmihomo.so": "070332fedbc1268df6f1d6f329a072b14b1ba8b102cd45465c3681bd12682fed"
+  }
+}

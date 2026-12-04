@@ -1,0 +1,8 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),https=require('node:https'),http=require('node:http'),net=require('node:net'),fs=require('node:fs'),path=require('node:path');
+const {download}=require('../src/test-download.cjs');
+test('HTTPS delay and actual byte throughput use CONNECT with certificate verification',{timeout:20000},async()=>{
+ const key=fs.readFileSync(path.join(__dirname,'fixtures/tls/test-only-key.pem')),cert=fs.readFileSync(path.join(__dirname,'fixtures/tls/test-only-cert.pem'));const sockets=new Set();let connections=0;
+ const origin=https.createServer({key,cert},(req,res)=>{if(req.url==='/delay'){res.writeHead(204);res.end();}else{res.writeHead(200);res.end(Buffer.alloc(200000,42));}});await new Promise(r=>origin.listen(0,'127.0.0.1',r));
+ const proxy=http.createServer();proxy.on('connect',(req,socket)=>{connections++;sockets.add(socket);socket.on('close',()=>sockets.delete(socket));const remote=net.connect(origin.address().port,'127.0.0.1',()=>{socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');socket.pipe(remote);remote.pipe(socket);});socket.on('error',()=>{});remote.on('error',()=>socket.destroy());socket.on('close',()=>remote.destroy());});await new Promise(r=>proxy.listen(0,'127.0.0.1',r));
+ try{const port=proxy.address().port;await assert.rejects(download(port,'https://localhost/delay','delay'));const delay=await download(port,'https://localhost/delay','delay',{ca:cert});assert.ok(delay.delay>=0);const speed=await download(port,'https://localhost/speed','speed',{ca:cert});assert.equal(speed.bytes,200000);assert.ok(speed.speed>0);assert.equal(connections,3);}finally{for(const s of sockets)s.destroy();origin.closeAllConnections();origin.close();proxy.close();}
+});

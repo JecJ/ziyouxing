@@ -1,0 +1,31 @@
+{
+  "builtAt": "2026-12-02T09:54:22.914Z",
+  "components": [
+    {
+      "name": "mihomo",
+      "version": "v1.19.34",
+      "binary": "mihomo.exe",
+      "binarySha256": "5a0231811a80b27477ebdee15684b41946d01afbd2114534e9a4b256125ca147",
+      "source": "https://codeload.github.com/MetaCubeX/mihomo/zip/refs/tags/v1.19.34",
+      "sourceSha256": "ecc4755c1fcb1826e883fe670d41dc5a214d734ffbe8b44b96fa84283c4a94d4"
+    },
+    {
+      "name": "Xray-core",
+      "version": "v26.11.9",
+      "binary": "xray.exe",
+      "binarySha256": "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185",
+      "source": "https://codeload.github.com/XTLS/Xray-core/zip/refs/tags/v26.11.9",
+      "sourceSha256": "eab6fad20dfabc862c2537552e136e195de93d166c9a0bab72e408b4295eb7dc"
+    },
+    {
+      "name": "cn-domain.mrs",
+      "source": "https://github.com/MetaCubeX/meta-rules-dat",
+      "sha256": "0b8c7c4d9773471991dd65737fdb16f3bf1baf2512c8b764d4c235318f01b7c6"
+    },
+    {
+      "name": "cn-ip.mrs",
+      "source": "https://github.com/MetaCubeX/meta-rules-dat",
+      "sha256": "16c329b9450dad35130b153aa126bcedd2359abd2f686454f4e154cf61a61778"
+    }
+  ]
+}

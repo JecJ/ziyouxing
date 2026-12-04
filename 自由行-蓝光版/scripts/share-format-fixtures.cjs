@@ -1,0 +1,38 @@
+const fs=require('node:fs'),path=require('node:path');
+const b=s=>Buffer.from(s).toString('base64'),e=encodeURIComponent,uuid='11111111-1111-4111-8111-111111111111',key=Buffer.alloc(32,1).toString('base64'),pub=Buffer.alloc(32,2).toString('base64');
+const cases=[];function add(label,text,expected){cases.push({label,text,expected});}
+add('v2rayN socks base64 auth','socks://'+b('u:p:a@#%')+'@192.0.2.1:1080#'+e('中文代理'),{type:'socks5',username:'u',password:'p:a@#%',server:'192.0.2.1',port:1080});
+add('legacy whole encoded socks','socks://'+b('u:p@192.0.2.1:1080')+'#old',{type:'socks5',username:'u',password:'p',port:1080});
+add('SOCKS5 IPv6 and escaped password','socks5://u:'+e('p:a+@#%')+'@[2001:db8::1]:1081#IPv6',{type:'socks5',server:'2001:db8::1',password:'p:a+@#%',port:1081});
+add('socks5h alias','socks5h://192.0.2.1:1080',{type:'socks5',port:1080});
+add('uppercase scheme and default port','SOCKS://192.0.2.1',{type:'socks5',port:1080});
+add('empty auth v2rayN','socks://'+b(':')+'@192.0.2.1:1080',{type:'socks5',username:'',password:''});
+add('HTTP base64 auth','http://'+b('u:p')+'@192.0.2.1:8888',{type:'http',username:'u',password:'p',port:8888});
+add('legacy encoded HTTP','http://'+b('u:p@192.0.2.1:8080'),{type:'http',port:8080,username:'u',password:'p'});
+add('HTTPS proxy','https://u:p@192.0.2.1:443#tls',{type:'http',tls:true,port:443});
+add('anonymous HTTP proxy','http://192.0.2.1:8080',{type:'http',port:8080});
+add('default HTTP proxy','http://192.0.2.1',{type:'http',port:80});
+const vm={v:'2',ps:'VMess',add:'192.0.2.1',port:443,id:uuid,aid:0,scy:'auto',net:'ws',host:'example.test',path:'/test',tls:'tls'};
+add('VMess base64 JSON','vmess://'+b(JSON.stringify(vm)),{type:'vmess',uuid,network:'ws'});
+add('standard VMess','vmess://'+uuid+'@192.0.2.1:443?encryption=auto&security=tls&type=grpc&serviceName=test',{type:'vmess',uuid,network:'grpc'});
+add('VMess XHTTP','vmess://'+b(JSON.stringify({...vm,net:'xhttp',type:'auto'})),{type:'vmess',xray:true});
+add('VLESS REALITY','vless://'+uuid+'@192.0.2.1:443?security=reality&sni=example.test&pbk='+pub.replaceAll('+','-').replaceAll('/','_').replaceAll('=','')+'&sid=abcd&flow=xtls-rprx-vision',{type:'vless',uuid});
+add('Trojan TLS','trojan://'+e('p:word')+'@192.0.2.1:443?sni=example.test',{type:'trojan',password:'p:word'});
+add('Shadowsocks SIP002','ss://'+b('aes-128-gcm:p')+'@192.0.2.1:8388#SS',{type:'ss',cipher:'aes-128-gcm',password:'p'});
+add('Shadowsocks legacy','ss://'+b('aes-128-gcm:p@192.0.2.1:8388')+'#SS',{type:'ss',password:'p'});
+add('SSR','ssr://'+b('192.0.2.1:8388:auth_sha1_v4:aes-128-cfb:plain:'+b('p')+'/?remarks='+b('SSR测试')),{type:'ssr',password:'p',protocol:'auth_sha1_v4'});
+add('HY2 alias','hy2://p@192.0.2.1:443?sni=example.test&obfs=salamander&obfs-password=obfs',{type:'hysteria2',password:'p',obfs:'salamander'});
+add('Hysteria2','hysteria2://p@192.0.2.1:443',{type:'hysteria2',password:'p'});
+add('Hysteria1','hysteria://192.0.2.1:443?auth=p&peer=example.test&upmbps=10&downmbps=50',{type:'hysteria','auth-str':'p'});
+add('TUIC','tuic://'+uuid+':'+e('p:word')+'@192.0.2.1:443?sni=example.test&alpn=h3&congestion_control=bbr',{type:'tuic',uuid,password:'p:word','congestion-controller':'bbr'});
+add('AnyTLS','anytls://'+e('p:word')+'@192.0.2.1?sni=example.test',{type:'anytls',password:'p:word',port:443});
+add('WireGuard','wireguard://'+e(key)+'@192.0.2.1:2408?publickey='+e(pub)+'&address='+e('10.0.0.2/32,fd00::2/128')+'&reserved=1,2,3&mtu=1280',{type:'wireguard',ip:'10.0.0.2',ipv6:'fd00::2',reserved:[1,2,3]});
+add('SSH','ssh://u:p@192.0.2.1:22#SSH',{type:'ssh',username:'u',password:'p'});
+add('full Clash YAML','mixed-port: 7890\nproxies:\n  - name: Snell\n    type: snell\n    server: 192.0.2.1\n    port: 443\n    psk: test-key\n    version: 3\n',{type:'snell'});
+add('JSON node array',JSON.stringify([{name:'HTTP',type:'http',server:'192.0.2.1',port:8080}]),{type:'http'});
+add('base64 URI list',b('socks://'+b('u:p')+'@192.0.2.1:1080\nhttp://u:p@192.0.2.1:8080'),{type:'socks5',count:2});
+add('base64 Clash JSON',b(JSON.stringify({proxies:[{name:'AnyTLS',type:'anytls',server:'192.0.2.1',port:443,password:'p'}]})),{type:'anytls'});
+add('SS simple-obfs','ss://'+b('aes-128-gcm:p')+'@192.0.2.1:8388?plugin='+e('obfs-local;obfs=tls;obfs-host=example.test'),{type:'ss',plugin:'obfs'});
+add('SS v2ray-plugin','ss://'+b('aes-128-gcm:p')+'@192.0.2.1:8388?plugin='+e('v2ray-plugin;mode=websocket;host=example.test;path=/test;tls'),{type:'ss',plugin:'v2ray-plugin'});
+for(const target of [path.resolve(__dirname,'../test/fixtures/share-links.json'),path.resolve(__dirname,'../../自由行安卓版/test/share-links.json')]){fs.writeFileSync(target,JSON.stringify(cases,null,2));}
+console.log('Synthetic share format cases:',cases.length);

@@ -1,0 +1,28 @@
+from pathlib import Path
+import gzip, shutil, json, hashlib, zipfile
+root=Path(__file__).resolve().parent.parent
+desktop=root.parent/'自由行-蓝光版'
+for abi,arch in [('arm64-v8a','arm64-v8'),('x86_64','amd64')]:
+    target=root/'native'/abi
+    target.mkdir(parents=True,exist_ok=True)
+    (target/'libmihomo.so').write_bytes(gzip.decompress((root/'downloads'/f'mihomo-{arch}.gz').read_bytes()))
+    for lib in (root/'tools/libv2ray/jni'/abi).glob('*.so'): shutil.copy2(lib,target/lib.name)
+if desktop.exists():
+    for file in ['geoip.dat','geosite.dat']:shutil.copy2(desktop/'resources'/file,root/'assets'/file)
+    shutil.copy2(desktop/'assets/icon.png',root/'res/mipmap-xxxhdpi/ic_launcher.png')
+    shutil.copy2(desktop/'assets/logo.svg',root/'assets/web/logo.svg')
+    for file in ['mihomo.txt','Xray-core.txt']:shutil.copy2(desktop/'resources/licenses'/file,root/'assets/licenses'/file)
+    for file in ['mihomo-v1.19.34.zip','Xray-core-v26.11.9.zip']:shutil.copy2(desktop/'resources/source'/file,root/'assets/source'/file)
+shutil.copy2(root/'downloads/lib-source.zip',root/'assets/source/AndroidLibXrayLite-v26.12.2.zip')
+shutil.copy2(root/'downloads/libv2ray-sources.jar',root/'assets/source/libv2ray-sources.jar')
+license_file=root/'tools/lib-source/AndroidLibXrayLite-26.12.2/LICENSE'
+if license_file.exists():shutil.copy2(license_file,root/'assets/licenses/AndroidLibXrayLite.txt')
+if desktop.exists():shutil.copy2(desktop/'LICENSE',root/'LICENSE')
+with zipfile.ZipFile(root/'downloads/snakeyaml.jar') as jar:
+    for name in jar.namelist():
+        if name.upper().startswith('META-INF/') and ('LICENSE' in name.upper() or 'NOTICE' in name.upper()):
+            (root/'assets/licenses'/('SnakeYAML-'+Path(name).name)).write_bytes(jar.read(name))
+manifest={'versions':{'Mihomo':'v1.19.34','AndroidLibXrayLite':'v26.12.2','Xray':'676eaf66f8f0','SnakeYAML':'2.4'},'files':{}}
+for f in sorted((root/'native').rglob('*.so')):manifest['files'][str(f.relative_to(root))]=hashlib.sha256(f.read_bytes()).hexdigest()
+(root/'assets/core-manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
+print('Native libraries, routing assets and sources prepared')

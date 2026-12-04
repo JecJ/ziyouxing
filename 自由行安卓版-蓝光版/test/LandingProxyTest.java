@@ -1,0 +1,15 @@
+package app.ziyouxing.blueglass;
+import org.json.*;import java.nio.file.*;import java.util.*;import static app.ziyouxing.blueglass.Json.*;
+public final class LandingProxyTest {
+ static void check(boolean ok)throws Exception{if(!ok)throw new Exception("Landing proxy assertion failed");}
+ public static void main(String[]args)throws Exception{
+  if(args.length>1){int upstream=Integer.parseInt(args[1]),port=Integer.parseInt(args[3]);String type=args[2],engine=args[4];JSONObject up=obj("id","upstream","name","upstream","preference",engine,"mihomo",obj("name","upstream","type","socks5","server","127.0.0.1","port",upstream)),n=obj("id","test","name","exit","preference","auto","bridgeNodeId","upstream","mihomo",obj("name","exit","type",type,"server","127.0.0.1","port",port,"username","u","password","p"));JSONObject state=obj("nodes",arr(n,up),"selected","test","apps",new JSONArray(),"rules",new JSONArray(),"settings",obj("mode","global"));Configuration.Built b=Configuration.build(state,false,new HashMap<>());Path out=Paths.get(args[0]);Files.createDirectories(out);Files.writeString(out.resolve("android-xray.json"),b.xray.toString());if(b.mihomo!=null)Files.writeString(out.resolve("android-mihomo.json"),b.mihomo.toString());return;}
+
+  JSONObject saved=LandingProxy.normalize(obj("enabled",true,"type","socks5","server","[::1]","port",1080,"username","u","password","secret"),null),safe=LandingProxy.publicValue(saved);check(!safe.has("password")&&safe.getBoolean("hasPassword"));safe.put("keepPassword",true);check(LandingProxy.normalize(safe,saved).getString("password").equals("secret"));safe.remove("keepPassword");check(LandingProxy.normalize(safe,saved).getString("password").isEmpty());
+  boolean rejected=false;try{LandingProxy.normalize(obj("enabled",true,"server","http://bad/path","port",99999),null);}catch(Exception e){rejected=true;}check(rejected);
+  JSONObject raw=obj("tag","n-a","protocol","socks","settings",obj("servers",arr(obj("address","192.0.2.1","port",1080))));JSONArray wrapped=LandingProxy.wrapXray(arr(raw),saved);check(wrapped.length()==2&&wrapped.getJSONObject(0).getString("tag").equals("n-a"));check(wrapped.getJSONObject(0).getJSONObject("streamSettings").getJSONObject("sockopt").getString("dialerProxy").equals("n-a-upstream"));check(wrapped.getJSONObject(1).getString("tag").equals("n-a-upstream"));check(raw.getString("tag").equals("n-a"));
+  JSONObject a=obj("id","a","mihomo",obj("type","socks5"),"bridgeNodeId","b"),b=obj("id","b","mihomo",obj("type","vless"));JSONArray nodes=arr(a,b);NodeBridge.validate(nodes,"a","b");check(NodeBridge.chainedExitTags(nodes).contains("n-a")&&!NodeBridge.chainedExitTags(nodes).contains("n-b"));boolean blocked=false;try{NodeBridge.checkReferences(nodes,new HashSet<>(Arrays.asList("b")));}catch(Exception e){blocked=true;}check(blocked);blocked=false;try{NodeBridge.validate(nodes,"a","a");}catch(Exception e){blocked=true;}check(blocked);
+  System.out.println("Landing credentials, validation, public state and chained outbound tests passed");
+ }
+}
+

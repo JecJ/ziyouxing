@@ -1,0 +1,774 @@
+"use strict";
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const esc = (v) => String(v != null ? v : "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  let state = null;
+  let page = "home";
+  let sequence = 0;
+  let pending = /* @__PURE__ */ new Map();
+  let modalData = null;
+  let toastTimer;
+  let renderKey = "";
+  const labels = { home: "\u9996\u9875", nodes: "\u8282\u70B9", apps: "\u5E94\u7528", subscriptions: "\u8BA2\u9605", settings: "\u8BBE\u7F6E" };
+  const themeLabels = { light: "\u6D45\u8272", dark: "\u6DF1\u8272", system: "\u8DDF\u968F\u7CFB\u7EDF" };
+  const modeLabels = { smart: "\u667A\u80FD\u5206\u6D41", global: "\u5168\u5C40\u4EE3\u7406", direct: "\u5168\u90E8\u76F4\u8FDE" };
+  const appModes = { default: "\u8DDF\u968F\u9ED8\u8BA4", direct: "\u76F4\u8FDE", proxy: "\u8D70\u4EE3\u7406", smart: "\u667A\u80FD\u5206\u6D41" };
+  const icons = { home: '<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3V10Z"/>', nodes: '<rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6h.1M7 17h.1M12 7h5M12 18h5"/>', apps: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><path d="M14 18h7m-3.5-4v7"/>', subscriptions: '<path d="m12 3 10 5-10 5L2 8l10-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>', settings: '<path d="m9 3-1 3-3 1-2 4 2 2v4l4 2 3-1 3 1 4-2v-4l2-2-2-4-3-1-1-3H9Z"/><circle cx="12" cy="11" r="3"/>' };
+  function call(action, payload = {}) {
+    return new Promise((resolve, reject) => {
+      const id = ++sequence;
+      pending.set(id, { resolve, reject });
+      Native.post(JSON.stringify({ id, action, payload }));
+      setTimeout(() => {
+        if (pending.has(id)) {
+          pending.delete(id);
+          reject(Error("\u64CD\u4F5C\u7B49\u5F85\u8D85\u65F6\uFF0C\u8BF7\u7A0D\u540E\u67E5\u770B\u72B6\u6001"));
+        }
+      }, 9e4);
+    });
+  }
+  window.receiveReply = (r) => {
+    const p = pending.get(r.id);
+    if (!p) return;
+    pending.delete(r.id);
+    if (r.ok) p.resolve(r.value);
+    else p.reject(Error(r.error));
+  };
+  window.receiveState = (s) => {
+    state = s;
+    if (!uiSuspended) render();
+  };
+  window.notice = (message, duration = 1e4) => {
+    const el = $("#toast");
+    el.textContent = message;
+    clearTimeout(toastTimer);
+    if (el.showPopover) {
+      if (el.matches(":popover-open")) el.hidePopover();
+      el.showPopover();
+    } else {
+      ($("#modal").open ? $("#modal") : document.body).appendChild(el);
+      el.style.display = "block";
+    }
+    toastTimer = setTimeout(() => {
+      if (el.hidePopover && el.matches(":popover-open")) el.hidePopover();
+      else el.style.display = "none";
+    }, duration);
+  };
+  window.goBack = () => {
+    if (window.ZyxGroupWorkflows && ZyxGroupWorkflows.closeIfOpen()) return;
+    if (document.querySelector(".qr-dialog[open]")) ZyxQr.stop();
+    else if ($("#modal").open) close();
+    else if (page !== "home") {
+      page = "home";
+      render(true);
+    } else call("background").catch((e) => notice(e.message));
+  };
+  const connected = () => state.runtime.status === "connected";
+  const busy = () => ["starting", "switching", "stopping"].includes(state.runtime.status);
+  let powerClock = { phase: "off", since: performance.now() };
+  const powerPhase = () => state.runtime.status === "stopping" ? "stopping" : connected() ? "on" : busy() ? "pending" : "off";
+  const nodeName = (id) => {
+    var _a;
+    return ((_a = state.nodes.find((n) => n.id === id)) == null ? void 0 : _a.name) || "\u672A\u9009\u62E9\u8282\u70B9";
+  };
+  const button = (action, label, cls = "", id = "") => `<button type="button" class="${cls}" data-action="${action}" data-id="${esc(id)}">${label}</button>`;
+  const options = (map, selected) => Object.entries(map).map(([k, v]) => `<option value="${esc(k)}"${k === selected ? " selected" : ""}>${esc(v)}</option>`).join("");
+  const nodeOptions = (id) => `<option value="">\u9ED8\u8BA4\u8282\u70B9</option>` + state.nodes.map((n) => `<option value="${n.id}"${id === n.id ? " selected" : ""}>${esc(n.name)}</option>`).join("");
+  const bytes = (n) => n < 1024 ? Math.round(n) + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : n < 1073741824 ? (n / 1048576).toFixed(1) + " MB" : (n / 1073741824).toFixed(2) + " GB";
+  function empty(symbol, title2, text, actions2) {
+    return `<div class="empty"><div class="empty-icon">${symbol}</div><h2>${title2}</h2><p>${text}</p><div class="buttons">${actions2}</div></div>`;
+  }
+  function title(name, text) {
+    return `<div class="page-title"><div><h1>${name}</h1><div class="muted">${text}</div></div></div>`;
+  }
+  function modes() {
+    return `<div class="segments">${Object.entries(modeLabels).map(([k, v]) => button("mode", v, state.settings.mode === k ? "active" : "", k)).join("")}</div>`;
+  }
+  function syncNavIndicator() {
+    const nav = $("#nav"), selected = nav.querySelector("button.active .nav-icon");
+    let indicator = nav.querySelector(".nav-selection-indicator");
+    if (!indicator) {
+      indicator = document.createElement("span");
+      indicator.className = "nav-selection-indicator";
+      indicator.setAttribute("aria-hidden", "true");
+      nav.prepend(indicator);
+    }
+    if (!selected) {
+      indicator.style.opacity = "0";
+      return;
+    }
+    const r = selected.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    indicator.style.opacity = "1";
+    indicator.style.width = r.width + "px";
+    indicator.style.height = r.height + "px";
+    indicator.style.top = r.top - n.top + "px";
+    indicator.style.transform = "translateX(" + (r.left - n.left) + "px)";
+  }
+  function render(force = false) {
+    if (!state) return;
+    document.body.dataset.view = page;
+    ZyxI18n.set(state.settings.language);
+    document.documentElement.dataset.theme = state.dark ? "dark" : "light";
+    if (!$("#nav").children.length) $("#nav").innerHTML = Object.entries(labels).map(([id, label]) => `<button data-page="${id}" class="${page === id ? "active" : ""}"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${icons[id]}</svg></span>${label}</button>`).join("");
+    $("#nav").querySelectorAll("[data-page]").forEach((button2) => {
+      const active = button2.dataset.page === page;
+      button2.classList.toggle("active", active);
+      if (active) button2.setAttribute("aria-current", "page");
+      else button2.removeAttribute("aria-current");
+    });
+    syncNavIndicator();
+    const key = JSON.stringify({ page, nodes: state.nodes, apps: state.apps, selected: state.selected, settings: state.settings, subscriptions: state.subscriptions, rules: state.rules, groups: state.groups, expandedGroups: state.expandedGroups });
+    if (!force && page !== "home" && key === renderKey) return;
+    renderKey = key;
+    $("#header-add").hidden = !["home", "nodes", "apps", "subscriptions", "rules"].includes(page);
+    $("#content").innerHTML = (page === "home" ? "" : `<div class="glass-page-label"><div class="glass-kicker">ZIYOUXING / BLUEGLASS</div><h1>${{ nodes: "\u8282\u70B9\u7BA1\u7406", apps: "\u5E94\u7528\u5206\u6D41", subscriptions: "\u6211\u7684\u8BA2\u9605", settings: "\u504F\u597D\u8BBE\u7F6E", rules: "\u57DF\u540D\u89C4\u5219", logs: "\u8FD0\u884C\u8BB0\u5F55" }[page] || ""}</h1></div>`) + ({ home, nodes, apps, subscriptions, settings, rules, logs }[page] || home)();
+    refreshNodePicker();
+    ZyxGroupWorkflows.sync();
+    ZyxSlidingChoices.sync();
+    if (page === "home") {
+      const power = document.querySelector(".glass-hero .power");
+      if (power) power.style.setProperty("--power-breathe-offset", -((performance.now() - powerClock.since) / 1e3) + "s");
+    }
+  }
+  function exitInfoView(info) {
+    if (!info || info.pending) return '<span class="exit-location muted tiny">\u8282\u70B9\u51FA\u53E3 \xB7 \u67E5\u8BE2\u4E2D\u2026</span>';
+    if (info.error) return '<span class="exit-location muted tiny">\u8282\u70B9\u51FA\u53E3 \xB7 \u6682\u672A\u83B7\u53D6</span>';
+    const code = /^[A-Z]{2}$/.test(info.countryCode) ? info.countryCode.toLowerCase() : "";
+    return `<span class="exit-location" title="${esc(info.country)}"><img src="flags/${code}.svg" alt="${esc(info.countryCode)}"><span>${esc(info.ip)}</span></span>`;
+  }
+  function home() {
+    const r = state.runtime, phase = powerPhase();
+    if (powerClock.phase !== phase) powerClock = { phase, since: performance.now() };
+    const powerLabel = phase === "stopping" ? "\u6B63\u5728\u65AD\u5F00\u2026" : phase === "pending" ? "\u6B63\u5728\u8FDE\u63A5\u2026" : connected() ? "\u70B9\u51FB\u65AD\u5F00" : "\u70B9\u51FB\u8FDE\u63A5";
+    return `<div class="glass-kicker">YOUR NETWORK, YOUR WAY</div><div class="glass-hero"><img class="glass-orbit" src="network-orbit.svg" alt=""><div class="glass-hero-copy"><span class="badge ${connected() ? "green" : ""}"><span class="dot"></span>${phase === "stopping" ? "\u6B63\u5728\u65AD\u5F00" : connected() ? "\u5DF2\u8FDE\u63A5" : busy() ? "\u6B63\u5728\u8FDE\u63A5" : "\u672A\u8FDE\u63A5"}</span><h2>${phase === "stopping" ? "\u6B63\u5728\u65AD\u5F00\uFF0C<br>\u7A0D\u5019\u7247\u523B\u3002" : phase === "pending" ? "\u6B63\u5728\u8FDE\u63A5\uFF0C<br>\u5373\u5C06\u62B5\u8FBE\u3002" : connected() ? "\u81EA\u7531\u8FDE\u63A5\uFF0C<br>\u5DF2\u5C31\u7EEA\u3002" : "\u6BCF\u4E00\u6B21\u8FDE\u63A5\uFF0C<br>\u81EA\u7531\u62B5\u8FBE\u3002"}</h2><p>${connected() ? esc(r.engine) + " \xB7 Android VPN \u6B63\u5728\u8FD0\u884C" : "\u53CC\u5185\u6838\u534F\u540C \xB7 \u667A\u80FD\u5206\u6D41"}</p><button type="button" class="power power-${phase} ${connected() ? "on" : ""} ${busy() ? "busy" : ""}" data-action="${connected() ? "disconnect" : "connect"}" aria-label="${phase === "stopping" ? "\u6B63\u5728\u65AD\u5F00\u2026" : phase === "pending" ? "\u6B63\u5728\u8FDE\u63A5\u2026" : connected() ? "\u65AD\u5F00\u8FDE\u63A5" : "\u8FDE\u63A5\u7F51\u7EDC"}" aria-pressed="${connected()}"${busy() ? " disabled" : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 2v9M6.4 5.7a8 8 0 1 0 11.2 0"/></svg></button><div class="power-caption">${powerLabel}</div></div>${connected() ? exitInfoView(r.exitInfo) : ""}<div class="node-current row" data-action="openNodePicker" role="button" tabindex="0"><div><strong>${esc(nodeName(state.selected))}</strong><small>\u5F53\u524D\u8282\u70B9 \xB7 \u70B9\u51FB\u5207\u6362</small></div><span>\u203A</span></div></div>${r.error ? `<div class="info error">${esc(r.error)}</div>` : ""}<div class="glass-metrics"><div class="card glass-metric"><span class="metric-symbol">\u2193</span><div><span class="muted">\u5F53\u524D\u4E0B\u8F7D</span><div class="metric">${bytes(r.down)}<small>/s</small></div><div class="metric-sub">\u7D2F\u8BA1 ${bytes(r.download)}</div></div></div><div class="card glass-metric"><span class="metric-symbol mint">\u2191</span><div><span class="muted">\u5F53\u524D\u4E0A\u4F20</span><div class="metric">${bytes(r.up)}<small>/s</small></div><div class="metric-sub">\u7D2F\u8BA1 ${bytes(r.upload)}</div></div></div></div><div class="card mode-card"><div class="card-head"><h2>\u8FDE\u63A5\u6A21\u5F0F</h2><span class="badge">${connected() && Number.isFinite(r.delay) ? r.delay + " ms" : "\u667A\u80FD\u8DEF\u7531"}</span></div>${modes()}</div><div class="glass-link-card" data-action="goNodes" role="button" tabindex="0"><div><strong>\u6211\u7684\u8282\u70B9</strong><small>${state.nodes.length} \u4E2A\u8282\u70B9 \xB7 ${state.subscriptions.length} \u4E2A\u8BA2\u9605</small></div><span>\u2197</span></div>`;
+  }
+  function pickerDelay(n) {
+    const cached = ZyxNodeTests.latest(n.id), hasDelay = Object.prototype.hasOwnProperty.call(cached, "delay");
+    if (cached.delayPending) return '<span class="picker-delay muted">\u6D4B\u8BD5\u4E2D\u2026</span>';
+    if (cached.delayError || !hasDelay && n.lastDelayError) return '<span class="picker-delay nt-failed">\u5EF6\u8FDF\u5931\u8D25</span>';
+    const value = hasDelay ? cached.delay : n.lastDelay;
+    return typeof value === "number" && value >= 0 ? '<span class="picker-delay nt-success">' + Math.round(value) + " ms</span>" : '<span class="picker-delay muted">\u672A\u6D4B\u8BD5</span>';
+  }
+  function refreshNodePicker() {
+    const list = document.querySelector(".node-picker-list");
+    if (!list) return;
+    const status = ZyxNodeTests.status();
+    list.querySelectorAll(".node-picker-item").forEach((row) => {
+      const n = state.nodes.find((n2) => n2.id === row.dataset.pickerId);
+      if (!n) return;
+      row.querySelector(".picker-delay").outerHTML = pickerDelay(n);
+      row.querySelector('[data-action="ntPickerDelay"]').disabled = status.running;
+    });
+    const all = document.querySelector('.picker-toolbar [data-action="ntAllDelay"]'), stop = document.querySelector('.picker-toolbar [data-action="ntCancel"]');
+    if (all) all.disabled = status.running;
+    if (stop) stop.hidden = !status.running;
+    const progress = document.querySelector(".picker-progress");
+    if (progress) progress.textContent = status.running ? status.progress : "";
+  }
+  let pickerExpanded = /* @__PURE__ */ new Set();
+  function filterNodePicker() {
+    const search = document.querySelector("#node-picker-search"), query = (search ? search.value : "").trim().toLowerCase();
+    document.querySelectorAll(".picker-group").forEach((g) => {
+      let matches = 0;
+      g.querySelectorAll(".node-picker-item").forEach((n) => {
+        n.hidden = !!query && !n.dataset.nodeName.includes(query);
+        if (!n.hidden) matches++;
+      });
+      g.hidden = !matches;
+      const open = !!query || pickerExpanded.has(g.dataset.pickerGroup);
+      g.querySelector(".picker-group-body").hidden = !open;
+      g.querySelector(".picker-group-toggle").setAttribute("aria-expanded", String(open));
+      g.querySelector(".picker-chevron").textContent = open ? "\u25BE" : "\u25B8";
+    });
+  }
+  function nodePicker() {
+    const n = state.nodes.find((n2) => n2.id === state.selected);
+    pickerExpanded = new Set(n ? [ZyxGroups.nodeGroup(n)] : []);
+    modal("\u5207\u6362\u8282\u70B9", state.nodes.length ? `<div class="picker-toolbar"><button type="button" data-action="ntAllDelay">\u5168\u90E8\u6D4B\u5EF6\u8FDF</button><button type="button" data-action="ntCancel" hidden>\u505C\u6B62\u540E\u7EED\u6D4B\u8BD5</button></div><input class="search" id="node-picker-search" placeholder="\u641C\u7D22\u8282\u70B9\u540D\u79F0" aria-label="\u641C\u7D22\u8282\u70B9\u540D\u79F0"><div class="picker-progress muted tiny" aria-live="polite"></div><div class="node-picker-list">${ZyxGroups.list(state).filter((g) => state.nodes.some((n2) => ZyxGroups.nodeGroup(n2) === g.id)).map((g) => `<section class="picker-group" data-picker-group="${esc(g.id)}"><button type="button" class="picker-group-toggle" data-action="togglePickerGroup" data-id="${esc(g.id)}" aria-expanded="${pickerExpanded.has(g.id)}"><span class="picker-chevron">${pickerExpanded.has(g.id) ? "\u25BE" : "\u25B8"}</span><svg class="picker-folder" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><span class="group-title">${esc(g.name)}</span><span class="group-count">${state.nodes.filter((n2) => ZyxGroups.nodeGroup(n2) === g.id).length}</span></button><div class="picker-group-body"${pickerExpanded.has(g.id) ? "" : " hidden"}>${state.nodes.filter((n2) => ZyxGroups.nodeGroup(n2) === g.id).map((n2) => `<div class="node-picker-item ${n2.id === state.selected ? "selected" : ""}" data-picker-id="${esc(n2.id)}" data-node-name="${esc(n2.name.toLowerCase())}"><button type="button" class="node-picker-select" data-action="pickHomeNode" data-id="${esc(n2.id)}" aria-pressed="${n2.id === state.selected}"${busy() ? " disabled" : ""}><span class="picker-name">${esc(n2.name)}</span>${pickerDelay(n2)}${n2.id === state.selected ? '<span class="picker-check" aria-label="\u5F53\u524D\u8282\u70B9">\u2713</span>' : ""}</button><button type="button" class="picker-test" data-action="ntPickerDelay" data-id="${esc(n2.id)}" aria-label="\u6D4B\u5EF6\u8FDF ${esc(n2.name)}">\u6D4B\u5EF6\u8FDF</button></div>`).join("")}</div></section>`).join("")}</div><p class="note">\u771F\u8FDE\u63A5\u5EF6\u8FDF\uFF1A\u4E24\u6B21\u6D4B\u91CF\u53D6\u8F83\u5C0F\u6709\u6548\u503C\u3002\u6D4B\u8BD5\u4E0D\u5207\u6362\u8282\u70B9\u3002</p>` : '<p class="muted">\u8FD8\u6CA1\u6709\u8282\u70B9\uFF0C\u8BF7\u5148\u5BFC\u5165\u3002</p><div class="modal-actions">' + button("import", "\u5BFC\u5165\u8282\u70B9", "primary") + "</div>");
+    refreshNodePicker();
+  }
+  function switchMainPage(next) {
+    if (!Object.prototype.hasOwnProperty.call(labels, next) || next === page) return false;
+    const order = Object.keys(labels), previous = order.indexOf(page);
+    page = next;
+    render(true);
+    $("#page-viewport").scrollTop = 0;
+    animatePage(previous, order.indexOf(next));
+    return true;
+  }
+  function animatePage(previous, next) {
+    const view = $("#content");
+    if (!view.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (view.getAnimations) view.getAnimations().forEach((animation) => animation.cancel());
+    view.animate([{ transform: "translateX(" + (next > previous ? "22px" : "-22px") + ")", opacity: 0.3 }, { transform: "translateX(0)", opacity: 1 }], { duration: 220, easing: "cubic-bezier(.2,.7,.2,1)" });
+  }
+  function nodeCards(list) {
+    return list.map((n) => `<div class="node-swipe-row" data-search="${esc((n.name + n.type + n.source).toLowerCase())}"><button type="button" class="node-share" data-action="shareNode" data-id="${n.id}" hidden aria-label="\u5206\u4EAB\u8282\u70B9 ${esc(n.name)}">\u5206\u4EAB</button><div class="card node node-selectable ${n.id === state.selected ? "selected" : ""}" data-node-id="${n.id}" role="button" tabindex="0" aria-pressed="${n.id === state.selected}" aria-label="\u9009\u62E9\u8282\u70B9 ${esc(n.name)}"><div class="node-content"><div class="row"><div class="node-heading"><div class="name">${esc(n.name)}</div><div class="sub">${esc(n.source)}</div>${ZyxBridge.summary(state, n)}</div><span class="badge">${esc(n.type.toUpperCase())}</span></div><div class="node-bottom"><div class="node-tools">${n.bridgeNodeId ? '<span class="badge">\u6865\u63A5\u51FA\u53E3</span>' : `<select aria-label="\u8282\u70B9\u5185\u6838" data-change="preference" data-id="${n.id}">${options({ auto: "\u81EA\u52A8\u5185\u6838", ...n.mihomo ? { mihomo: "Mihomo" } : {}, ...n.xray ? { xray: "Xray" } : {} }, n.preference)}</select>`}</div>${n.id === state.selected ? '<span class="node-selected">\u2713 \u5DF2\u9009\u4E2D</span>' : ""}</div><div class="nt-mobile">${ZyxNodeTests.result(n.id)}<div class="nt-buttons">${ZyxBridge.button(n)}${ZyxNodeTests.buttons(n.id)}</div></div></div></div><button type="button" class="node-delete danger" data-action="deleteNode" data-id="${n.id}" hidden aria-label="\u5220\u9664\u8282\u70B9 ${esc(n.name)}">\u5220\u9664</button></div>`).join("");
+  }
+  function nodes() {
+    return '<input class="search" placeholder="\u641C\u7D22\u6240\u6709\u5206\u7EC4\u4E2D\u7684\u8282\u70B9" id="search">' + (state.nodes.length || ZyxGroups.list(state).length > 1 ? ZyxGroups.render(state, nodeCards) : `<div class="card">${empty("\u2197", "\u8FD8\u6CA1\u6709\u8282\u70B9", "", button("import", "\u5BFC\u5165\u8282\u70B9", "primary") + button("scanQr", "\u626B\u7801\u5BFC\u5165") + button("manageGroups", "\u7BA1\u7406\u5206\u7EC4"))}</div>`);
+  }
+  function apps() {
+    return state.apps.length ? state.apps.map((a) => `<div class="card node"><div class="row"><div class="app-name"><div class="app-letter">${esc(a.name[0])}</div><div><strong>${esc(a.name)}</strong><small>${esc(a.package)}</small></div></div>${button("editApp", "\u8BBE\u7F6E", "link", a.id)}</div><div class="node-bottom"><span class="badge">${appModes[a.mode]}</span><span class="muted tiny">${a.nodeId ? esc(nodeName(a.nodeId)) : "\u9ED8\u8BA4\u8282\u70B9"}</span>${button("deleteApp", "\u79FB\u9664", "link danger", a.id)}</div></div>`).join("") : `<div class="card">${empty("\u229E", "\u6309\u5E94\u7528\u9009\u62E9\u8FDE\u63A5\u65B9\u5F0F", "\u9009\u62E9\u624B\u673A\u91CC\u5DF2\u5B89\u88C5\u7684\u5E94\u7528\u3002", button("addApp", "\u6DFB\u52A0\u5E94\u7528", "primary"))}</div>`;
+  }
+  function subscriptions() {
+    return (state.subscriptions.length ? state.subscriptions.map((s) => `<div class="card"><div class="row"><h2 data-user-text>${esc(s.name)}</h2><span class="badge">${s.count} \u8282\u70B9</span></div><p class="note">\u66F4\u65B0\u4E8E ${new Date(s.updatedAt).toLocaleString("zh-CN")}</p><div class="node-bottom">${button("updateSubscription", "\u66F4\u65B0\u8BA2\u9605", "", s.id)}${button("deleteSubscription", "\u5220\u9664", "link danger", s.id)}</div></div>`).join("") : `<div class="card">${empty("\u21BB", "\u6DFB\u52A0\u7B2C\u4E00\u4E2A\u8BA2\u9605", "\u652F\u6301\u5E38\u89C1 Clash YAML\u3001URI \u5217\u8868\u548C Base64\u3002", button("addSubscription", "\u6DFB\u52A0\u8BA2\u9605", "primary"))}</div>`) + `<p class="note">\u9996\u7248\u901A\u8FC7\u6309\u94AE\u624B\u52A8\u66F4\u65B0\u8BA2\u9605\u3002\u5BFC\u5165\u65F6\u4EC5\u63D0\u53D6\u8282\u70B9\uFF0C\u4E0D\u6267\u884C\u8FDC\u7A0B\u811A\u672C\u6216\u5916\u90E8\u63A7\u5236\u8BBE\u7F6E\u3002</p>`;
+  }
+  function settings() {
+    return `<div class="card"><form id="local-port-form" class="local-port-form"><div><h3>\u672C\u5730\u4EE3\u7406\u7AEF\u53E3</h3></div><div class="local-port-controls"><input type="number" name="port" min="1024" max="65535" step="1" value="${state.settings.localPort || 20808}" required aria-label="\u672C\u5730\u4EE3\u7406\u7AEF\u53E3"><button type="submit">\u4FDD\u5B58</button></div></form></div><div class="card compact-preferences"><div class="setting-row"><strong>\u754C\u9762\u8BED\u8A00</strong><select data-change="language" aria-label="\u754C\u9762\u8BED\u8A00">${options({ "zh-CN": "\u7B80\u4F53\u4E2D\u6587", "zh-TW": "\u7E41\u9AD4\u4E2D\u6587", en: "English" }, state.settings.language || "zh-CN")}</select></div><div class="setting-row"><strong>\u5916\u89C2\u4E3B\u9898</strong><select data-change="theme" aria-label="\u5916\u89C2\u4E3B\u9898">${options(themeLabels, state.settings.theme || "light")}</select></div></div><div class="card"><div class="setting-row"><div><strong>\u8FDE\u63A5\u6A21\u5F0F</strong><p>${modeLabels[state.settings.mode]}</p></div></div>${modes()}<div class="setting-row" data-action="goRules"><div><strong>\u81EA\u5B9A\u4E49\u57DF\u540D\u89C4\u5219</strong><p>\u59CB\u7EC8\u76F4\u8FDE\u3001\u4EE3\u7406\u6216\u963B\u6B62\u6307\u5B9A\u7F51\u7AD9</p></div><span class="chevron">\u203A</span></div><div class="setting-row" data-action="goLogs"><div><strong>\u8FD0\u884C\u8BB0\u5F55</strong><p>\u67E5\u770B\u672C\u6B21\u8FDE\u63A5\u4E8B\u4EF6</p></div><span class="chevron">\u203A</span></div></div><div class="card"><h2>\u81EA\u7531\u884C <span class="badge">\u84DD\u5149\u7248 0.1.0</span></h2><p class="note">Android 10 \u53CA\u4EE5\u4E0A \xB7 arm64 / x86_64<br>Mihomo 1.19.34 + Xray Android \u5E93 26.12.2</p></div>`;
+  }
+  function rules() {
+    return title("\u57DF\u540D\u89C4\u5219", "\u4F18\u5148\u4E8E\u9ED8\u8BA4\u7684\u56FD\u5185\u5916\u5206\u6D41\u3002") + `<div class="info">\u9ED8\u8BA4\u5185\u7F6E\uFF1A\u5C40\u57DF\u7F51\u76F4\u8FDE\u3001\u4E2D\u56FD\u57DF\u540D\u4E0E IP \u76F4\u8FDE\u3001\u5176\u4ED6\u5730\u5740\u4EE3\u7406\u3002\u89C4\u5219\u968F\u8F6F\u4EF6\u7248\u672C\u66F4\u65B0\u3002</div>` + (state.rules.length ? state.rules.map((r) => `<div class="card row"><div><h3>${esc(r.domain)}</h3><span class="badge">${{ direct: "\u76F4\u8FDE", proxy: "\u8D70\u4EE3\u7406", reject: "\u963B\u6B62" }[r.mode]}</span></div>${button("deleteRule", "\u5220\u9664", "link danger", r.id)}</div>`).join("") : `<div class="card">${empty("\u2261", "\u6DFB\u52A0\u81EA\u5DF1\u7684\u89C4\u5219", "\u5BF9\u57DF\u540D\u53CA\u5176\u5B50\u57DF\u540D\u751F\u6548\u3002", button("addRule", "\u6DFB\u52A0\u89C4\u5219", "primary"))}</div>`);
+  }
+  function logs() {
+    return title("\u8FD0\u884C\u8BB0\u5F55", "\u4EC5\u663E\u793A\u672C\u6B21\u4F1A\u8BDD\u7684\u8FDE\u63A5\u4E8B\u4EF6\u3002") + `<div class="card logs">${state.runtime.logs.length ? state.runtime.logs.slice().reverse().map((l) => `<div class="log">${esc(l)}</div>`).join("") : "\u6682\u65E0\u8FD0\u884C\u8BB0\u5F55\u3002"}</div>`;
+  }
+  function modal(title2, html) {
+    const d = $("#modal");
+    $("#modal-title").textContent = title2;
+    $("#modal-body").innerHTML = html;
+    d.classList.toggle("import-dialog", !!$("#import-form"));
+    ZyxDialogMotion.show(d);
+  }
+  function close() {
+    ZyxDialogMotion.close($("#modal"));
+    modalData = null;
+  }
+  $("#modal").addEventListener("cancel", (e) => {
+    e.preventDefault();
+    close();
+  });
+  const actions = (label = "\u4FDD\u5B58") => `<div class="modal-actions">${button("cancel", "\u53D6\u6D88")}<button type="submit" class="primary">${label}</button></div>`;
+  function importModal(text = "") {
+    modal("\u5BFC\u5165\u8282\u70B9", `<form id="import-form"><div class="import-meta"><div class="field"><label>\u6765\u6E90\u540D\u79F0</label><input name="name" placeholder="\u4F8B\u5982\uFF1A\u6211\u7684\u81EA\u5EFA\u8282\u70B9"></div><div class="field"><label>\u5206\u7EC4</label><select name="groupId">${ZyxGroups.options(state, "")}</select></div></div><div class="field import-text"><label>\u8282\u70B9\u94FE\u63A5\u6216\u914D\u7F6E</label><textarea name="text" rows="1" wrap="off" placeholder="\u7C98\u8D34\u8282\u70B9\u94FE\u63A5\u6216\u914D\u7F6E" required spellcheck="false">${esc(text)}</textarea></div><div class="row">${button("scanQr", "\u626B\u7801\u5BFC\u5165", "link")}${button("file", "\u9009\u62E9\u672C\u5730\u6587\u4EF6", "link")}${ZyxBridge.addButton()}${button("addSubscription", "\u8BA2\u9605\u5730\u5740", "link")}</div>${actions("\u5BFC\u5165")}</form>`);
+    if (text) ZyxGroupWorkflows.preview(document.querySelector("#import-form"));
+  }
+  function subscriptionModal(url = "", name = "") {
+    modal("\u6DFB\u52A0\u8BA2\u9605", `<form id="subscription-form"><div class="field"><label>\u673A\u573A / \u8BA2\u9605\u540D\u79F0\uFF08\u53EF\u7559\u7A7A\uFF09</label><input name="name" value="${esc(name)}" placeholder="\u7559\u7A7A\u81EA\u52A8\u8BC6\u522B\u673A\u573A\u540D\u79F0"></div><div class="field"><label>\u8BA2\u9605\u5730\u5740</label><input name="url" value="${esc(url)}" type="url" required placeholder="https://\u2026"><small>\u8BA2\u9605\u81EA\u52A8\u6210\u4E3A\u4E00\u7EC4\uFF0C\u4F18\u5148\u663E\u793A\u8BC6\u522B\u5230\u7684\u673A\u573A\u540D\u79F0\uFF0C\u65E0\u6CD5\u8BC6\u522B\u65F6\u4F7F\u7528\u57DF\u540D\u3002</small></div>${actions("\u4E0B\u8F7D\u5E76\u5BFC\u5165")}</form>`);
+  }
+  async function appPicker() {
+    modal("\u9009\u62E9\u5E94\u7528", '<p class="muted">\u6B63\u5728\u8BFB\u53D6\u5DF2\u5B89\u88C5\u7684\u5E94\u7528\u2026</p>');
+    const list = await call("apps");
+    modalData = { list };
+    $("#modal-body").innerHTML = `<input class="search" placeholder="\u641C\u7D22\u5E94\u7528" id="search"><div class="pick-list">${list.map((a, i) => `<button data-action="pickApp" data-id="${i}" data-search="${esc((a.name + a.package).toLowerCase())}"><span class="app-letter">${esc(a.name[0])}</span><div>${esc(a.name)}<div class="muted tiny">${esc(a.package)}</div></div></button>`).join("")}</div>`;
+  }
+  function appModal(a) {
+    modalData = a;
+    modal("\u5E94\u7528\u8FDE\u63A5\u65B9\u5F0F", `<form id="app-form"><div class="field"><label>\u5E94\u7528</label><input value="${esc(a.name)}" readonly><small>${esc(a.package)}</small></div><div class="field"><label>\u8FDE\u63A5\u65B9\u5F0F</label><select name="mode">${options(appModes, a.mode || "proxy")}</select></div><div class="field"><label>\u4EE3\u7406\u8282\u70B9</label><select name="nodeId">${nodeOptions(a.nodeId)}</select><small>\u667A\u80FD\u5206\u6D41\u53EA\u8BA9\u8BE5\u5E94\u7528\u7684\u56FD\u5916\u8BF7\u6C42\u4F7F\u7528\u6240\u9009\u8282\u70B9\u3002</small></div>${actions()}</form>`);
+  }
+  function imported(r) {
+    var _a;
+    close();
+    notice(`\u5DF2\u5BFC\u5165 ${r.count} \u4E2A\u8282\u70B9` + (((_a = r.warnings) == null ? void 0 : _a.length) ? "\n" + r.warnings.join("\n") : ""));
+  }
+  document.addEventListener("click", async (e) => {
+    const card = e.target.closest(".node-selectable");
+    if (card && !e.target.closest("button,select,option,input")) {
+      if (suppressedNode === card.dataset.nodeId && Date.now() < suppressUntil) {
+        e.preventDefault();
+        return;
+      }
+      if (card.classList.contains("delete-open") || card.classList.contains("share-open")) {
+        hideNodeDelete();
+        return;
+      }
+      hideNodeDelete();
+      await selectCard(card);
+      return;
+    }
+    if (!card) hideNodeDelete();
+    const nav = e.target.closest("[data-page]");
+    if (nav) {
+      switchMainPage(nav.dataset.page);
+      return;
+    }
+    const el = e.target.closest("[data-action]");
+    if (!el) return;
+    const { action: a, id } = el.dataset;
+    try {
+      if (a === "cancel") {
+        close();
+        return;
+      }
+      if (a === "scanQr") {
+        if ($("#modal").open) close();
+        ZyxQr.open({ onResult: (r) => ZyxShare.route(r, { node: importModal, subscription: subscriptionModal, modal }), onError: notice });
+        return;
+      }
+      if (a === "manageGroups") {
+        modal("\u7BA1\u7406\u5206\u7EC4", ZyxGroups.manage(state));
+        return;
+      }
+      if (a === "newGroup" || a === "editGroup") {
+        modal(a === "newGroup" ? "\u65B0\u5EFA\u5206\u7EC4" : "\u91CD\u547D\u540D\u5206\u7EC4", ZyxGroups.form(state, a === "editGroup" ? id : null));
+        return;
+      }
+      if (a === "toggleGroup" || a === "collapseGroups" || a === "expandGroups") {
+        let ids = ZyxGroups.expanded(state);
+        if (a === "collapseGroups") ids = [];
+        else if (a === "expandGroups") ids = ZyxGroups.list(state).map((g) => g.id);
+        else ids = ids.includes(id) ? ids.filter((x) => x !== id) : ids.concat(id);
+        await call("groupExpansion", { ids });
+        state = await call("state");
+        render();
+        return;
+      }
+      if (a === "deleteGroup") {
+        modalData = { action: a, id };
+        modal("\u5220\u9664\u5206\u7EC4", `<p class="muted">\u53EA\u79FB\u9664\u5206\u7EC4\uFF0C\u4FDD\u7559\u8282\u70B9\u3002\u8282\u70B9\u5C06\u56DE\u5230\u539F\u8BA2\u9605\u5206\u7EC4\u6216\u672A\u5206\u7EC4\u3002</p><div class="modal-actions">${button("cancel", "\u53D6\u6D88")}${button("confirmDelete", "\u5220\u9664\u5206\u7EC4", "danger")}</div>`);
+        return;
+      }
+      if (a === "togglePickerGroup") {
+        if (pickerExpanded.has(id)) pickerExpanded.delete(id);
+        else pickerExpanded.add(id);
+        filterNodePicker();
+        return;
+      }
+      if (a === "openNodePicker") {
+        nodePicker();
+        return;
+      }
+      if (a === "pickHomeNode") {
+        if (id === state.selected) {
+          close();
+          return;
+        }
+        if (busy()) {
+          notice("\u8FDE\u63A5\u6B63\u5728\u5207\u6362\uFF0C\u8BF7\u7A0D\u5019", 3e3);
+          return;
+        }
+        el.disabled = true;
+        await call("select", { id });
+        state = await call("state");
+        close();
+        render(true);
+        return;
+      }
+      if (a === "import") {
+        importModal();
+        return;
+      }
+      if (a === "addSubscription") {
+        subscriptionModal();
+        return;
+      }
+      if (a === "addApp") {
+        await appPicker();
+        return;
+      }
+      if (a === "pickApp") {
+        appModal(modalData.list[Number(id)]);
+        return;
+      }
+      if (a === "editApp") {
+        appModal(state.apps.find((a2) => a2.id === id));
+        return;
+      }
+      if (a === "goNodes" || a === "goRules" || a === "goLogs") {
+        page = a === "goNodes" ? "nodes" : a === "goRules" ? "rules" : "logs";
+        render(true);
+        return;
+      }
+      if (a === "addRule") {
+        modal("\u6DFB\u52A0\u57DF\u540D\u89C4\u5219", `<form id="rule-form"><div class="field"><label>\u57DF\u540D</label><input name="domain" required placeholder="example.com"><small>\u8BF7\u4E0D\u8981\u586B\u5199\u534F\u8BAE\u548C\u8DEF\u5F84\u3002</small></div><div class="field"><label>\u8FDE\u63A5\u65B9\u5F0F</label><select name="mode">${options({ direct: "\u76F4\u8FDE", proxy: "\u4EE3\u7406", reject: "\u963B\u6B62" }, "direct")}</select></div>${actions()}</form>`);
+        return;
+      }
+      if (a === "shareNode") {
+        shareOptions(id);
+        return;
+      }
+      if (a === "nodeQr") {
+        await showNodeQr(id);
+        return;
+      }
+      if (a === "nodeCopy") {
+        await call("copyNode", { id });
+        notice("\u8282\u70B9\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F");
+        return;
+      }
+      if (a.startsWith("delete")) {
+        modalData = { action: a, id };
+        modal("\u786E\u8BA4\u5220\u9664", `<p class="muted">\u5220\u9664\u540E\u4E0D\u80FD\u76F4\u63A5\u64A4\u9500\u3002\u8FD0\u884C\u4E2D\u7684\u8FDE\u63A5\u53EF\u80FD\u4F1A\u91CD\u8FDE\u3002</p><div class="modal-actions">${button("cancel", "\u53D6\u6D88")}${button("confirmDelete", "\u5220\u9664", "danger")}</div>`);
+        return;
+      }
+      el.disabled = true;
+      if (a === "confirmDelete") {
+        await call(modalData.action, { id: modalData.id });
+        close();
+      } else if (a === "theme") await call("settings", { theme: id });
+      else if (a === "mode") await call("settings", { mode: id });
+      else if (a === "updateSubscription") imported(await call(a, { id }));
+      else if (a === "connect") {
+        if (!state.nodes.length) {
+          importModal();
+          return;
+        }
+        await call(a);
+      } else if (["disconnect", "select", "file"].includes(a)) await call(a, { id });
+    } catch (error) {
+      notice(error.message);
+    } finally {
+      el.disabled = false;
+    }
+  });
+  let gesture = null;
+  let suppressedNode = "";
+  let suppressUntil = 0;
+  function hideNodeDelete() {
+    document.querySelectorAll(".node-selectable.delete-open,.node-selectable.share-open").forEach((card) => {
+      card.classList.remove("delete-open", "share-open");
+      const row = card.closest(".node-swipe-row");
+      row.classList.remove("dragging");
+      row.style.removeProperty("--action-progress");
+      row.style.removeProperty("--swipe-offset");
+      row.querySelector(".node-delete").hidden = true;
+      row.querySelector(".node-share").hidden = true;
+    });
+  }
+  function revealNodeAction(card, kind) {
+    hideNodeDelete();
+    card.classList.add(kind === "share" ? "share-open" : "delete-open");
+    const row = card.closest(".node-swipe-row");
+    row.querySelector(kind === "share" ? ".node-share" : ".node-delete").hidden = false;
+    row.style.setProperty("--swipe-offset", (kind === "share" ? 76 : -76) + "px");
+    suppressedNode = card.dataset.nodeId;
+    suppressUntil = Date.now() + 700;
+  }
+  function revealNodeDelete(card) {
+    revealNodeAction(card, "delete");
+  }
+  function showNodeMenu(card) {
+    hideNodeDelete();
+    suppressedNode = card.dataset.nodeId;
+    suppressUntil = Date.now() + 1e3;
+    const id = card.dataset.nodeId;
+    modal("\u8282\u70B9\u64CD\u4F5C", `<p class="muted">${esc(nodeName(id))}</p><div class="node-context-options">${button("geMove", "\u7F16\u8F91\u5206\u7EC4", "", id)}${button("geEdit", "\u7F16\u8F91\u8282\u70B9", "", id)}${button("shareNode", "\u5206\u4EAB\u8282\u70B9", "", id)}${button("deleteNode", "\u5220\u9664\u8282\u70B9", "danger", id)}</div>`);
+  }
+  function shareOptions(id) {
+    hideNodeDelete();
+    modal("\u5206\u4EAB\u8282\u70B9", `<p class="muted">${esc(nodeName(id))}</p><div class="node-context-options">${button("nodeQr", "\u4E8C\u7EF4\u7801", "primary", id)}${button("nodeCopy", "\u590D\u5236\u5230\u526A\u8D34\u677F", "", id)}</div>`);
+  }
+  async function showNodeQr(id) {
+    const data = await call("nodeShareData", { id });
+    const image = ZyxShareQr.image(data.text);
+    modal("\u8282\u70B9\u4E8C\u7EF4\u7801", `<p class="share-node-name">${esc(data.name)}</p><div class="node-qr-image"><img src="${image}" alt="\u8282\u70B9\u4E8C\u7EF4\u7801"></div><p class="note">\u4F7F\u7528\u5BA2\u6237\u7AEF\u626B\u7801\u5BFC\u5165\u6B64\u8282\u70B9\u3002</p><div class="modal-actions">${button("nodeCopy", "\u590D\u5236\u5230\u526A\u8D34\u677F", "", id)}${button("shareNode", "\u8FD4\u56DE\u5206\u4EAB", "", id)}</div>`);
+  }
+  async function selectCard(card) {
+    if (card.dataset.nodeId === state.selected) return;
+    if (busy()) {
+      notice("\u8FDE\u63A5\u6B63\u5728\u5207\u6362\uFF0C\u8BF7\u7A0D\u5019");
+      return;
+    }
+    if (card.dataset.selecting) return;
+    card.dataset.selecting = "true";
+    try {
+      await call("select", { id: card.dataset.nodeId });
+    } catch (error) {
+      notice(error.message);
+    } finally {
+      delete card.dataset.selecting;
+    }
+  }
+  document.addEventListener("pointerdown", (e) => {
+    const card = e.target.closest(".node-selectable");
+    if (!card || e.target.closest("button,select,option,input") || e.isPrimary === false || e.button > 0) return;
+    if (gesture) clearTimeout(gesture.timer);
+    gesture = { card, id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, long: false };
+    const current = gesture;
+    current.timer = setTimeout(() => {
+      if (gesture === current && !current.moved && card.isConnected) {
+        current.long = true;
+        showNodeMenu(card);
+      }
+    }, 500);
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (!gesture || e.pointerId !== gesture.id) return;
+    if (!gesture.card.isConnected) {
+      clearTimeout(gesture.timer);
+      gesture = null;
+      return;
+    }
+    const dx = e.clientX - gesture.x, dy = e.clientY - gesture.y;
+    if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+      gesture.moved = true;
+      clearTimeout(gesture.timer);
+    }
+    if (Math.abs(dx) > 18 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      suppressedNode = gesture.card.dataset.nodeId;
+      suppressUntil = Date.now() + 700;
+      const kind = dx < 0 ? "delete" : "share";
+      if (gesture.action !== kind) {
+        gesture.action = kind;
+        revealNodeAction(gesture.card, kind);
+      }
+      const row = gesture.card.closest(".node-swipe-row");
+      row.classList.add("dragging");
+      const progress = Math.min(1, Math.max(0, (Math.abs(dx) - 18) / 54));
+      row.style.setProperty("--action-progress", String(progress));
+      row.style.setProperty("--swipe-offset", (dx < 0 ? -76 : 76) * progress + "px");
+      gesture.revealed = true;
+    }
+  });
+  document.addEventListener("pointerup", (e) => {
+    if (!gesture || e.pointerId !== gesture.id) return;
+    const g = gesture;
+    gesture = null;
+    clearTimeout(g.timer);
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    const row = g.card.closest(".node-swipe-row");
+    if (!g.card.isConnected || !row) return;
+    row.classList.remove("dragging");
+    if (!g.long && Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      revealNodeAction(g.card, dx < 0 ? "delete" : "share");
+      row.style.setProperty("--action-progress", "1");
+    } else if (g.revealed) hideNodeDelete();
+  });
+  document.addEventListener("pointercancel", () => {
+    if (gesture) {
+      clearTimeout(gesture.timer);
+      if (gesture.revealed) hideNodeDelete();
+    }
+    gesture = null;
+  });
+  document.addEventListener("contextmenu", (e) => {
+    const card = e.target.closest(".node-selectable");
+    if (card && !e.target.closest("select,option")) {
+      e.preventDefault();
+      if (gesture) clearTimeout(gesture.timer);
+      showNodeMenu(card);
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    const card = e.target.closest(".node-selectable");
+    if (e.key === "Escape") hideNodeDelete();
+    if (!card || e.target !== card) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      void selectCard(card);
+    }
+    if (e.key === "Delete") {
+      e.preventDefault();
+      revealNodeDelete(card);
+    }
+  });
+  document.addEventListener("change", async (e) => {
+    const el = e.target;
+    if (["language", "theme"].includes(el.dataset.change)) {
+      try {
+        await call("settings", { [el.dataset.change]: el.value });
+        state = await call("state");
+        render(true);
+      } catch (error) {
+        notice(error.message);
+      }
+      return;
+    }
+    if (["preference", "node-group"].includes(el.dataset.change)) {
+      try {
+        el.disabled = true;
+        await call(el.dataset.change === "preference" ? "preference" : "moveNodeGroup", { id: el.dataset.id, preference: el.value, groupId: el.value });
+      } catch (error) {
+        notice(error.message);
+        render(true);
+      } finally {
+        el.disabled = false;
+      }
+    }
+  });
+  document.addEventListener("input", (e) => {
+    if (e.target.id === "search") {
+      const value = e.target.value.toLowerCase();
+      ZyxGroups.filter(document, value);
+    }
+  });
+  document.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.target, data = Object.fromEntries(new FormData(f));
+    const btn = f.querySelector("[type=submit]");
+    btn.disabled = true;
+    try {
+      if (f.getAttribute("id") === "group-form") {
+        await call("saveGroup", data);
+        close();
+      } else if (f.getAttribute("id") === "import-form") imported(await call("import", data));
+      else if (f.getAttribute("id") === "subscription-form") imported(await call("subscription", data));
+      else if (f.getAttribute("id") === "app-form") {
+        await call("saveApp", { ...modalData, ...data });
+        close();
+      } else if (f.getAttribute("id") === "rule-form") {
+        await call("saveRule", data);
+        close();
+      }
+    } catch (error) {
+      notice(error.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  $("#close").addEventListener("click", close);
+  $("#header-add").addEventListener("click", () => {
+    if (page === "apps") appPicker().catch((e) => notice(e.message));
+    else if (page === "subscriptions") subscriptionModal();
+    else if (page === "rules") document.dispatchEvent(new CustomEvent("add-rule"));
+    else importModal();
+  });
+  document.addEventListener("add-rule", () => {
+    const b = document.createElement("button");
+    b.dataset.action = "addRule";
+    document.body.appendChild(b);
+    b.click();
+    b.remove();
+  });
+  call("state").then(receiveState).catch((e) => notice(e.message));
+  ZyxGroupTransfer.init({ state: () => state, call, modal, notice, refresh: async () => {
+    state = await call("state");
+    render();
+  } });
+  ZyxGroupEditor.init({ state: () => state, call, modal, notice, refresh: async () => {
+    state = await call("state");
+    render();
+  } });
+  let backdropDialog = null;
+  document.addEventListener("pointerdown", (e) => {
+    const d = e.target.closest("dialog");
+    if (!d) return;
+    const r = d.getBoundingClientRect();
+    backdropDialog = e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) ? d : null;
+  }, true);
+  document.addEventListener("click", (e) => {
+    const d = e.target.closest("dialog");
+    if (!d || d !== backdropDialog) return;
+    const r = d.getBoundingClientRect();
+    backdropDialog = null;
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (d.classList.contains("qr-dialog")) ZyxQr.stop();
+    else close();
+  }, true);
+  ZyxNodeTests.init({ state: () => state, call, notice, modal, close, render: () => render(true) });
+  document.addEventListener("input", (e) => {
+    if (e.target.id === "node-picker-search") {
+      filterNodePicker();
+    }
+  });
+  document.addEventListener("submit", async (e) => {
+    const f = e.target;
+    if (f.getAttribute("id") !== "local-port-form") return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const b = f.querySelector("button");
+    b.disabled = true;
+    try {
+      await call("settings", { localPort: Number(f.elements.port.value) });
+      notice("\u672C\u5730\u4EE3\u7406\u7AEF\u53E3\u5DF2\u4FDD\u5B58");
+      state = await call("state");
+      render(true);
+    } catch (error) {
+      notice(error.message);
+    } finally {
+      b.disabled = false;
+    }
+  }, true);
+  let uiSuspended = false;
+  function settlePage() {
+    pageSwipe = null;
+    suppressPageClickUntil = 0;
+    if (gesture) {
+      clearTimeout(gesture.timer);
+      gesture = null;
+    }
+    suppressedNode = "";
+    suppressUntil = 0;
+    hideNodeDelete();
+    backdropDialog = null;
+    ZyxDialogMotion.recover();
+    const content = $("#content");
+    if (content.getAnimations) content.getAnimations().forEach((a) => a.cancel());
+    content.style.removeProperty("transform");
+    content.style.removeProperty("opacity");
+  }
+  window.zyxSuspend = () => {
+    uiSuspended = true;
+    settlePage();
+    if (window.ZyxQr) ZyxQr.pause();
+  };
+  window.zyxResume = () => {
+    settlePage();
+    uiSuspended = false;
+    const viewport = $("#page-viewport"), scroll = viewport.scrollTop;
+    renderKey = "";
+    render(true);
+    viewport.scrollTop = scroll;
+    refreshNodePicker();
+    ZyxI18n.apply();
+    if (window.ZyxQr) ZyxQr.resume();
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) window.zyxSuspend();
+    else window.zyxResume();
+  });
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted || uiSuspended) window.zyxResume();
+  });
+  ZyxBridge.init({ state: () => state, call, modal, close, notice, refresh: async () => {
+    state = await call("state");
+    render(true);
+  } });
+  ZyxGroupWorkflows.init({ state: () => state, call, refresh: async () => {
+    state = await call("state");
+    render(true);
+  }, modal, close, notice });
+  let pageSwipe = null;
+  let suppressPageClickUntil = 0;
+  const pageViewport = document.querySelector("#page-viewport");
+  function pageSwipeBlocked(target) {
+    return !!document.querySelector("dialog[open]") || !!target.closest(".node-selectable,.node-swipe-row,input,textarea,select,[contenteditable=true],.pick-list,.node-picker-list,.scroll-table,#toast,.batch-node-summary");
+  }
+  pageViewport.addEventListener("pointerdown", (e) => {
+    if (!e.isPrimary || e.button !== 0 || pageSwipeBlocked(e.target) || !Object.prototype.hasOwnProperty.call(labels, page)) {
+      pageSwipe = null;
+      return;
+    }
+    pageSwipe = { id: e.pointerId, x: e.clientX, y: e.clientY, started: performance.now(), horizontal: false };
+  }, { capture: true, passive: true });
+  pageViewport.addEventListener("pointermove", (e) => {
+    const g = pageSwipe;
+    if (!g || g.id !== e.pointerId) return;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (!g.horizontal && Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
+      pageSwipe = null;
+      return;
+    }
+    if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      g.horizontal = true;
+      if (e.cancelable) e.preventDefault();
+      try {
+        pageViewport.setPointerCapture(e.pointerId);
+      } catch (ignore) {
+      }
+    }
+  }, { capture: true, passive: false });
+  pageViewport.addEventListener("pointerup", (e) => {
+    const g = pageSwipe;
+    pageSwipe = null;
+    if (!g || g.id !== e.pointerId || !g.horizontal) return;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (Math.abs(dx) < Math.max(50, pageViewport.clientWidth * 0.12) || Math.abs(dy) > Math.abs(dx) * 0.65 || performance.now() - g.started > 2e3) return;
+    suppressPageClickUntil = performance.now() + 400;
+    if (e.cancelable) e.preventDefault();
+    const order = Object.keys(labels), index = order.indexOf(page), next = index + (dx < 0 ? 1 : -1);
+    if (next >= 0 && next < order.length) switchMainPage(order[next]);
+  }, { capture: true, passive: false });
+  pageViewport.addEventListener("pointercancel", () => {
+    pageSwipe = null;
+  }, true);
+  pageViewport.addEventListener("click", (e) => {
+    if (performance.now() < suppressPageClickUntil) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, true);
+  window.addEventListener("resize", () => requestAnimationFrame(syncNavIndicator));
+})();
