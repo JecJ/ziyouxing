@@ -1,1 +1,29 @@
-.qr-dialog{width:calc(100% - 32px);max-width:540px;background:var(--panel,var(--card));color:var(--text);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 20px 90px #0005}.qr-dialog::backdrop{background:#080e1b99;backdrop-filter:blur(4px)}.qr-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.qr-heading h2{margin:0;font-size:18px}.qr-heading button{border:0;background:none;color:var(--muted);font-size:25px;padding:0;width:32px;min-height:32px}.qr-preview{position:relative;aspect-ratio:4/3;min-height:190px;background:#101723;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center}.qr-preview video{width:100%;height:100%;object-fit:contain;position:absolute;inset:0}.qr-placeholder{position:relative;color:#acb9d3;font-size:12px;text-align:center;padding:20px}.qr-status{font-size:12px;line-height:1.7;min-height:36px;margin:16px 0;color:var(--text)}.qr-actions{display:flex;gap:10px;flex-wrap:wrap}.qr-actions button{flex:1;white-space:nowrap}.qr-note{color:var(--muted);font-size:10px;margin:16px 0 0;line-height:1.7}.qr-dialog [hidden]{display:none!important}
+.qr-dialog{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#080d17;color:#fff;overflow:hidden;box-sizing:border-box;overscroll-behavior:none;box-shadow:none}
+.qr-dialog::backdrop{background:#080d17}
+.qr-dialog .qr-preview{position:absolute;inset:56px 0 0;background:#080d17;overflow:hidden}
+.qr-dialog video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.qr-dialog .qr-placeholder{position:absolute;inset:0;background:radial-gradient(ellipse at center,#17253b,#080d17);pointer-events:none}
+.qr-dialog .qr-heading{position:absolute;top:0;left:0;right:0;height:56px;display:grid;grid-template-columns:64px 1fr 64px;align-items:center;background:#101829;z-index:2;padding:0 10px;box-sizing:border-box}
+.qr-dialog .qr-heading h2{margin:0;text-align:center;font-size:18px;font-weight:500;letter-spacing:1px;color:#fff}
+.qr-dialog button{background:none;border:0;color:#fff;box-shadow:none;font-weight:400;touch-action:manipulation}
+.qr-dialog .qr-heading button{display:flex;align-items:center;justify-content:flex-start;width:48px;height:48px;padding:10px;border-radius:0}
+.qr-dialog .qr-heading svg{width:25px;height:25px}
+.qr-dialog .qr-brand{text-align:right;font-size:14px;white-space:nowrap}
+.qr-dialog .qr-beam-track{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.qr-dialog .qr-sweep{position:absolute;top:0;left:0;width:100%;height:64px;transform:translateY(-100%);animation:qr-scan-down 3.4s linear infinite;pointer-events:none}
+.qr-dialog .qr-light-halo{animation:qr-light-breathe 1.8s ease-in-out infinite alternate}
+@keyframes qr-scan-down{0%{top:0;opacity:0}6%{opacity:1}94%{opacity:1}100%{top:100%;opacity:0}}
+@keyframes qr-light-breathe{from{opacity:.72}to{opacity:1}}
+.qr-dialog .qr-actions{position:absolute;left:0;right:0;bottom:14%;display:flex;justify-content:center;z-index:2}
+.qr-dialog .qr-actions button{display:flex;align-items:center;flex-direction:column;gap:9px;min-width:80px;min-height:76px;padding:8px 16px;font-size:14px;border-radius:14px;text-shadow:0 1px 5px #000}
+.qr-dialog .qr-actions svg{width:34px;height:34px;filter:drop-shadow(0 1px 4px #0008)}
+.qr-dialog .qr-actions button:active{background:#ffffff18}
+.qr-dialog .qr-note{position:absolute;bottom:4%;left:0;right:0;margin:0;text-align:center;font-size:11px;color:#ddd;text-shadow:0 1px 5px #000;pointer-events:none}
+.qr-dialog .qr-feedback{position:absolute;left:20px;right:20px;top:62%;display:flex;flex-direction:column;align-items:center;gap:10px;z-index:2;pointer-events:none}
+.qr-dialog .qr-status{margin:0;padding:10px 14px;border-radius:10px;background:#090e1bd9;font-size:12px;line-height:1.6;text-align:center;max-width:340px;color:#fff}
+.qr-dialog [data-qr=camera]{pointer-events:auto;background:#2f60ef;border-radius:10px;min-height:40px;padding:8px 18px;font-size:13px}
+.qr-dialog [hidden]{display:none!important}
+@media(max-height:440px){.qr-dialog .qr-actions{left:auto;right:14px;bottom:22%}.qr-dialog .qr-note{text-align:right;right:20px}.qr-dialog .qr-feedback{top:auto;bottom:18px;right:120px}}
+@media(prefers-reduced-motion:reduce){.qr-dialog .qr-sweep{animation:none;top:45%;opacity:.7}.qr-dialog .qr-light-halo{animation:none}}
+
+.qr-dialog:not([data-camera=running]) .qr-beam-track{display:none}

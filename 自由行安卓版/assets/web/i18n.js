@@ -1,6 +1,10 @@
 (function(root) {
   "use strict";
   const en = {
+    "\u626B\u4E00\u626B": "Scan QR",
+    "\u76F8\u518C": "Album",
+    "\u4EC5\u5728\u672C\u673A\u8BC6\u522B": "Decoded on this device",
+    "\u91CD\u65B0\u5F00\u542F\u76F8\u673A": "Retry camera",
     "\u7B2C\u4E00\u7248": "First release",
     "\u81EA\u7531\u884C": "Ziyouxing",
     "\u6982\u89C8": "Overview",

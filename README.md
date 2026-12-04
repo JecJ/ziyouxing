@@ -1,21 +1,18 @@
-# 自由行 · 第一版修复版 1.0.1
+# 自由行
 
-Windows 与 Android 的 Mihomo / Xray 双内核客户端源码。
+Windows / Android 的 Mihomo + Xray 双内核客户端。
 
-## 代码目录
+## 当前版本与下载
 
-- `自由行/`：Windows 源码、安装脚本、测试、固定版本内核资源与对应许可。
-- `自由行安卓版/`：Android Java / WebView 源码、构建脚本、测试、对应内核源码与许可。
-- 两个源码目录内的 `使用说明.txt` 是本版完整使用及构建说明。
+- [Windows 1.0.1 扫码修复版](https://github.com/JecJ/ziyouxing/releases/tag/v1.0.1)
+- [Android 1.0.2 全屏光晕扫码版](https://github.com/JecJ/ziyouxing/releases/tag/v1.0.2)
 
-客户端显示版本统一为 **第一版修复版（1.0.1）**；第三方内核使用各自的上游版本号。
+## 源码目录
 
-## 安装程序
+- `自由行/`：Windows 源码、构建脚本、测试、固定内核与许可。
+- `自由行安卓版/`：Android Java / WebView 源码、构建脚本、测试、固定内核与许可。
+- 对应版本的使用及构建说明均为目录内的 `使用说明.txt`。
 
-安装程序、对应源码包、完整交付包和使用说明见 [最新修复版 v1.0.1 发布页](https://github.com/JecJ/ziyouxing/releases/tag/v1.0.1)。源码已按可浏览目录提交。
-Windows 安装程序超过普通 Git 文件大小上限，因此通过同仓库 Releases 分发。
+Android 1.0.2 使用全屏取景，蓝色光晕从上到下循环，保留返回与相册入口；无取景框和手电筒。识别在本机完成，识别后确认导入。Windows 仍为 1.0.1。
 
-## 隐私与许可
-
-本目录未包含真实订阅、用户节点、SSH 资料、发布签名私钥和本机用户数据。
-原创客户端源码按 GPL-3.0-or-later 提供，第三方组件遵循其原有许可；见各目录内的 LICENSE 与 THIRD-PARTY-NOTICES.txt。
+源码不含真实节点、订阅、签名私钥或本机用户资料。原创代码按 GPL-3.0-or-later 提供；第三方组件遵循各自许可。

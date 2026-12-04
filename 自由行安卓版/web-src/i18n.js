@@ -1,6 +1,7 @@
 (function(root){
  'use strict';
  const en={
+ '扫一扫':'Scan QR','相册':'Album','仅在本机识别':'Decoded on this device','重新开启相机':'Retry camera',
  '第一版':'First release',
  '自由行':'Ziyouxing','概览':'Overview','首页':'Home','节点管理':'Nodes','节点分组':'Node groups','应用分流':'App routing','规则管理':'Rules','订阅管理':'Subscriptions','设置':'Settings',
  '连接， 自由一点。':'Connect freely.','连接，自由一点。':'Connect freely.','你的网络，由你决定。':'Your network, your way.','订阅、自建和本地节点，统一管理。':'Manage subscriptions, custom nodes and local profiles.','为每个应用选择连接方式。':'Choose how each app connects.','国内直连，国外代理；也可以自己定义。':'Domestic direct, overseas proxied. Customize your rules.','集中管理节点来源，按需更新。':'Manage and update subscriptions.','让自由行更适合你的使用习惯。':'Customize Ziyouxing.',
