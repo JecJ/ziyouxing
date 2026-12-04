@@ -15,6 +15,9 @@ app.whenReady().then(async()=>{
   assert.equal(m.left,0);assert.equal(m.top,0);assert.equal(m.width,width);assert.equal(m.height,height);assert.equal(m.videoWidth,width);assert.equal(m.videoBottom,height);assert.equal(m.normalStatusHidden,true);assert.equal(m.retryHidden,true);assert.deepEqual(m.buttons,['close','image']);assert.equal(m.state,'running');assert.equal(m.scroll,true);
   // Seek a hidden renderer's animation explicitly; its compositor can pause.
   await js(`{const a=document.querySelector('.qr-sweep').getAnimations()[0];a.pause();a.currentTime=1000}`);const before=await js(`new DOMMatrix(getComputedStyle(document.querySelector('.qr-sweep')).transform).m42`);await js(`document.querySelector('.qr-sweep').getAnimations()[0].currentTime=1400`);const after=await js(`new DOMMatrix(getComputedStyle(document.querySelector('.qr-sweep')).transform).m42`);assert.ok(after>before,'scan must travel downwards');assert.equal(await js(`document.querySelector('.qr-sweep').getAnimations()[0].effect.getTiming().easing`),'linear');sizes.push({width,height,passed:true});
+  await js(`document.querySelector('.qr-sweep').getAnimations()[0].currentTime=3399`);
+  const end=await js(`(()=>{const d=document.querySelector('.qr-dialog'),beam=d.querySelector('.qr-beam').getBoundingClientRect(),album=d.querySelector('.qr-actions').getBoundingClientRect();return {gap:album.top-beam.bottom,opacity:Number(getComputedStyle(d.querySelector('.qr-sweep')).opacity)}})()`);
+  assert.ok(end.gap>=12&&end.gap<=17,'sweep must end just above album: '+JSON.stringify(end));assert.ok(end.opacity<.02,'sweep must fade out at its endpoint');
   await js(`window.goBack()`);await wait(360);assert.equal(await js(`!!document.querySelector('.qr-dialog')`),false);
  }
  win.setContentSize(410,890);await wait(80);await open();

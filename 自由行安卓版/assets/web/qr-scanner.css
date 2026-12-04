@@ -9,7 +9,7 @@
 .qr-dialog .qr-heading button{display:flex;align-items:center;justify-content:flex-start;width:48px;height:48px;padding:10px;border-radius:0}
 .qr-dialog .qr-heading svg{width:25px;height:25px}
 .qr-dialog .qr-brand{text-align:right;font-size:14px;white-space:nowrap}
-.qr-dialog .qr-beam-track{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.qr-dialog .qr-beam-track{position:absolute;inset:0 0 calc(14% + 100px);pointer-events:none;overflow:hidden}
 .qr-dialog .qr-sweep{position:absolute;inset:0;will-change:transform,opacity;transform:translate3d(0,0,0);animation:qr-scan-down 3.4s linear infinite;pointer-events:none}
 .qr-dialog .qr-beam{position:absolute;left:0;top:-64px;width:100%;height:64px}
 .qr-dialog .qr-light-halo{animation:qr-light-breathe 1.8s ease-in-out infinite alternate}
