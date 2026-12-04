@@ -10,9 +10,10 @@
 .qr-dialog .qr-heading svg{width:25px;height:25px}
 .qr-dialog .qr-brand{text-align:right;font-size:14px;white-space:nowrap}
 .qr-dialog .qr-beam-track{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.qr-dialog .qr-sweep{position:absolute;top:0;left:0;width:100%;height:64px;transform:translateY(-100%);animation:qr-scan-down 3.4s linear infinite;pointer-events:none}
+.qr-dialog .qr-sweep{position:absolute;inset:0;will-change:transform,opacity;transform:translate3d(0,0,0);animation:qr-scan-down 3.4s linear infinite;pointer-events:none}
+.qr-dialog .qr-beam{position:absolute;left:0;top:-64px;width:100%;height:64px}
 .qr-dialog .qr-light-halo{animation:qr-light-breathe 1.8s ease-in-out infinite alternate}
-@keyframes qr-scan-down{0%{top:0;opacity:0}6%{opacity:1}94%{opacity:1}100%{top:100%;opacity:0}}
+@keyframes qr-scan-down{0%{transform:translate3d(0,0,0);opacity:0}6%{opacity:1}94%{opacity:1}100%{transform:translate3d(0,100%,0);opacity:0}}
 @keyframes qr-light-breathe{from{opacity:.72}to{opacity:1}}
 .qr-dialog .qr-actions{position:absolute;left:0;right:0;bottom:14%;display:flex;justify-content:center;z-index:2}
 .qr-dialog .qr-actions button{display:flex;align-items:center;flex-direction:column;gap:9px;min-width:80px;min-height:76px;padding:8px 16px;font-size:14px;border-radius:14px;text-shadow:0 1px 5px #000}
@@ -24,6 +25,6 @@
 .qr-dialog [data-qr=camera]{pointer-events:auto;background:#2f60ef;border-radius:10px;min-height:40px;padding:8px 18px;font-size:13px}
 .qr-dialog [hidden]{display:none!important}
 @media(max-height:440px){.qr-dialog .qr-actions{left:auto;right:14px;bottom:22%}.qr-dialog .qr-note{text-align:right;right:20px}.qr-dialog .qr-feedback{top:auto;bottom:18px;right:120px}}
-@media(prefers-reduced-motion:reduce){.qr-dialog .qr-sweep{animation:none;top:45%;opacity:.7}.qr-dialog .qr-light-halo{animation:none}}
+@media(prefers-reduced-motion:reduce){.qr-dialog .qr-sweep{animation:none;transform:translate3d(0,45%,0);opacity:.7}.qr-dialog .qr-light-halo{animation:none}}
 
 .qr-dialog:not([data-camera=running]) .qr-beam-track{display:none}

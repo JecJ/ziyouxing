@@ -1,6 +1,24 @@
 (function(root,factory){var api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.ZyxQr=api;})(typeof globalThis!=='undefined'?globalThis:window,function(){
   'use strict';
-  var active=null;
+  var active=null,decoder=null,decoderError=null,nextRequest=0,pending=new Map();
+  function releaseDecoder(){
+    if(decoder)decoder.terminate();decoder=null;decoderError=null;
+    pending.forEach(function(p){clearTimeout(p.timer);p.reject(Error('扫码已暂停'));});pending.clear();
+  }
+  function workerPixels(data,width,height){
+    if(decoderError)return Promise.reject(decoderError);
+    if(!decoder){
+      try{decoder=new Worker('qr-decode-worker.js');}catch(e){decoderError=Error('识别组件无法启动，请重新打开扫码');return Promise.reject(decoderError);}
+      decoder.onmessage=function(e){var r=e.data,p=pending.get(r.id);if(!p)return;pending.delete(r.id);clearTimeout(p.timer);if(r.error)p.reject(Error(r.error));else p.resolve(r.text);};
+      decoder.onerror=function(){decoderError=Error('识别组件无法启动，请重新打开扫码');if(decoder)decoder.terminate();decoder=null;pending.forEach(function(p){clearTimeout(p.timer);p.reject(decoderError);});pending.clear();};
+    }
+    return new Promise(function(resolve,reject){
+      var id=++nextRequest,timer=setTimeout(function(){releaseDecoder();reject(Error('识别超时，请重试'));},12000);
+      pending.set(id,{resolve:resolve,reject:reject,timer:timer});
+      // Transfer ownership rather than copying multi-megabyte camera frames.
+      try{decoder.postMessage({id:id,pixels:data.buffer,width:width,height:height},[data.buffer]);}catch(e){pending.delete(id);clearTimeout(timer);reject(Error('图像读取失败，请重试'));}
+    });
+  }
   function classify(text){
     text=String(text||'').replace(/^\uFEFF/,'').trim();if(!text||text.length>1024*1024)throw Error('二维码内容为空或过长');
     if(/^(clash|clashmeta|mihomo):\/\/install-config/i.test(text)){var link=new URL(text),url=link.searchParams.get('url');if(!url)throw Error('二维码中缺少订阅地址');var result=classify(url);if(result.kind!=='subscription')throw Error('订阅二维码中的地址无效');result.name=link.searchParams.get('name')||'';return result;}
@@ -18,6 +36,7 @@
     return null;
   }
   async function decodePixelsAsync(data,width,height){
+    if(typeof Worker==='function')return workerPixels(data,width,height);
     if(typeof ZyxQrAdvanced!=='undefined'){var text=await ZyxQrAdvanced.decode({data:data,width:width,height:height});if(text)return text;}
     return decodePixels(data,width,height);
   }
@@ -28,14 +47,14 @@
   async function decodeImageFile(file){
     if(!file||file.size>20*1024*1024)throw Error('请选择 20 MB 以内的二维码图片');
     var url=URL.createObjectURL(file),image=new Image();
-    try{await new Promise(function(resolve,reject){image.onload=resolve;image.onerror=function(){reject(Error('图片无法读取，请使用 PNG、JPEG 或 WebP'));};image.src=url;});var text=await nativeText(image)||await decodeSource(image,image.naturalWidth,image.naturalHeight);if(!text)throw Error('未找到二维码，请选择完整原图，或放大二维码后重试');return classify(text);}finally{URL.revokeObjectURL(url);}
+    try{await new Promise(function(resolve,reject){image.onload=resolve;image.onerror=function(){reject(Error('图片无法读取，请使用 PNG、JPEG 或 WebP'));};image.src=url;});var text=await nativeText(image)||await decodeSource(image,image.naturalWidth,image.naturalHeight);if(!text)throw Error('未找到二维码，请选择完整原图，或放大二维码后重试');return classify(text);}finally{URL.revokeObjectURL(url);if(!active)releaseDecoder();}
   }
-  function stop(after){if(!active){if(after)after();return;}var old=active;active=null;old.cancelled=true;clearTimeout(old.timer);if(old.stream)old.stream.getTracks().forEach(function(t){t.stop();});var done=function(){old.dialog.remove();if(typeof after==='function')after();};if(typeof ZyxDialogMotion!=='undefined')ZyxDialogMotion.close(old.dialog,done);else{if(old.dialog.open)old.dialog.close();done();}}
-  function pause(){if(!active)return;var c=active;c.paused=true;c.dialog.setAttribute('data-camera','paused');c.generation++;clearTimeout(c.timer);if(c.stream){c.stream.getTracks().forEach(function(t){t.stop();});c.stream=null;}c.dialog.querySelector('.qr-status').textContent='相机已暂停，返回后会继续扫描。';}
+  function stop(after){if(!active){releaseDecoder();if(after)after();return;}var old=active;active=null;old.cancelled=true;releaseDecoder();clearTimeout(old.timer);if(old.stream)old.stream.getTracks().forEach(function(t){t.stop();});var done=function(){old.dialog.remove();if(typeof after==='function')after();};if(typeof ZyxDialogMotion!=='undefined')ZyxDialogMotion.close(old.dialog,done);else{if(old.dialog.open)old.dialog.close();done();}}
+  function pause(){if(!active)return;var c=active;c.paused=true;releaseDecoder();c.dialog.setAttribute('data-camera','paused');c.generation++;clearTimeout(c.timer);if(c.stream){c.stream.getTracks().forEach(function(t){t.stop();});c.stream=null;}c.dialog.querySelector('.qr-status').textContent='相机已暂停，返回后会继续扫描。';}
   function resume(){if(!active||!active.paused)return;var c=active;c.paused=false;if(c.wanted&&!c.starting)c.startCamera();}
   function open(options){
     stop();options=options||{};var dialog=document.createElement('dialog');dialog.className='qr-dialog';dialog.setAttribute('aria-label','扫码导入');
-    dialog.innerHTML='<div class="qr-preview"><video playsinline muted></video><div class="qr-placeholder" aria-hidden="true"></div><div class="qr-beam-track" aria-hidden="true"><svg class="qr-sweep" viewBox="0 0 1000 80" preserveAspectRatio="none"><defs><linearGradient id="qr-glow-y" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2d79ff" stop-opacity="0"/><stop offset=".58" stop-color="#167eff" stop-opacity=".08"/><stop offset=".93" stop-color="#009dff" stop-opacity=".42"/><stop offset="1" stop-color="#25dfff" stop-opacity=".8"/></linearGradient><linearGradient id="qr-glow-x"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset=".18" stop-color="white" stop-opacity=".15"/><stop offset=".5" stop-color="white"/><stop offset=".82" stop-color="white" stop-opacity=".15"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient><mask id="qr-glow-mask"><rect width="1000" height="80" fill="url(#qr-glow-x)"/></mask></defs><g mask="url(#qr-glow-mask)"><rect class="qr-light-halo" width="1000" height="79" fill="url(#qr-glow-y)"/><path d="M0 79 Q250 79 500 75 Q750 79 1000 79 Z" fill="#acffff"/><path d="M0 79 H1000" stroke="#45dfff" stroke-width="1"/></g></svg></div></div><div class="qr-heading"><button type="button" data-qr="close" aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 5-7 7 7 7"/></svg></button><h2>扫一扫</h2><span class="qr-brand">自由行</span></div><div class="qr-feedback"><p class="qr-status" role="status" aria-live="polite" hidden></p><button type="button" data-qr="camera" hidden>重新开启相机</button></div><div class="qr-actions"><button type="button" data-qr="image"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="26" height="26" rx="5"/><circle cx="22" cy="10" r="2.5"/><path d="m4 23 8-9 7 8 4-4 6 7"/></svg><span>相册</span></button></div><input type="file" accept="image/*" hidden><p class="qr-note">仅在本机识别</p>';
+    dialog.innerHTML='<div class="qr-preview"><video playsinline muted></video><div class="qr-placeholder" aria-hidden="true"></div><div class="qr-beam-track" aria-hidden="true"><div class="qr-sweep"><svg class="qr-beam" viewBox="0 0 1000 80" preserveAspectRatio="none"><defs><linearGradient id="qr-glow-y" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2d79ff" stop-opacity="0"/><stop offset=".58" stop-color="#167eff" stop-opacity=".08"/><stop offset=".93" stop-color="#009dff" stop-opacity=".42"/><stop offset="1" stop-color="#25dfff" stop-opacity=".8"/></linearGradient><linearGradient id="qr-glow-x"><stop offset="0" stop-color="white" stop-opacity="0"/><stop offset=".18" stop-color="white" stop-opacity=".15"/><stop offset=".5" stop-color="white"/><stop offset=".82" stop-color="white" stop-opacity=".15"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient><mask id="qr-glow-mask"><rect width="1000" height="80" fill="url(#qr-glow-x)"/></mask></defs><g mask="url(#qr-glow-mask)"><rect class="qr-light-halo" width="1000" height="79" fill="url(#qr-glow-y)"/><path d="M0 79 Q250 79 500 75 Q750 79 1000 79 Z" fill="#acffff"/><path d="M0 79 H1000" stroke="#45dfff" stroke-width="1"/></g></svg></div></div></div><div class="qr-heading"><button type="button" data-qr="close" aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 5-7 7 7 7"/></svg></button><h2>扫一扫</h2><span class="qr-brand">自由行</span></div><div class="qr-feedback"><p class="qr-status" role="status" aria-live="polite" hidden></p><button type="button" data-qr="camera" hidden>重新开启相机</button></div><div class="qr-actions"><button type="button" data-qr="image"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="26" height="26" rx="5"/><circle cx="22" cy="10" r="2.5"/><path d="m4 23 8-9 7 8 4-4 6 7"/></svg><span>相册</span></button></div><input type="file" accept="image/*" hidden><p class="qr-note">仅在本机识别</p>';
     document.body.appendChild(dialog);if(typeof ZyxDialogMotion!=='undefined')ZyxDialogMotion.show(dialog);else dialog.showModal();var current={dialog:dialog,cancelled:false,stream:null,timer:null,paused:false,starting:false,wanted:false,generation:0};active=current;
     var status=dialog.querySelector('.qr-status'),video=dialog.querySelector('video'),placeholder=dialog.querySelector('.qr-placeholder'),input=dialog.querySelector('input'),cameraButton=dialog.querySelector('[data-qr="camera"]');
     function fail(error){if(current.cancelled)return;dialog.setAttribute('data-camera',current.stream?'running':'error');status.hidden=false;cameraButton.hidden=!!current.stream;status.textContent=error.message||String(error);if(options.onError)options.onError(status.textContent);}
@@ -53,7 +72,7 @@
         async function frame(){
           if(current.cancelled||current.paused||generation!==current.generation||!current.stream)return;
           try{if(video.readyState>=2&&video.videoWidth){var text=await nativeText(video);if(!text)text=await decodeSource(video,video.videoWidth,video.videoHeight,canvas);if(current.cancelled||current.paused||generation!==current.generation)return;if(text){try{var result=classify(text);}catch(e){lastError=e.message;status.hidden=false;status.textContent=lastError;}if(result){found(result);return;}}}}
-          catch(e){status.hidden=false;status.textContent='识别暂未成功，正在重试；也可选择二维码原图。';}
+          catch(e){if(current.cancelled||current.paused||generation!==current.generation)return;status.hidden=false;status.textContent='识别暂未成功，正在重试；也可选择二维码原图。';}
           finally{if(!current.cancelled&&!current.paused&&generation===current.generation&&current.stream)current.timer=setTimeout(frame,180);}
         }
         frame();
