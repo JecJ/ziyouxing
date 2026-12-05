@@ -14,6 +14,9 @@ public class GroupBatchTest {
   if(!order.getJSONArray("nodes").getJSONObject(4).optString("id").equals("b")||!order.getString("selected").equals("b")||order.getJSONArray("nodes").getJSONObject(4).getInt("lastDelay")!=38)throw new AssertionError("Order or metadata");
   if(Groups.reorder(order,obj("id","b","direction","bottom")).getBoolean("moved"))throw new AssertionError("Boundary");
   JSONArray refreshed=Groups.preserveOrder(order.getJSONArray("nodes"),arr(obj("id","b"),obj("id","new"),obj("id","a"),obj("id","d")));if(!refreshed.getJSONObject(0).getString("id").equals("a")||!refreshed.getJSONObject(2).getString("id").equals("b")||!refreshed.getJSONObject(3).getString("id").equals("new"))throw new AssertionError("Refresh order lost");
+  Groups.reorder(order,obj("id","b","targetId","a","placement","before"));if(!order.getJSONArray("nodes").getJSONObject(0).getString("id").equals("b"))throw new AssertionError("Drag before");
+  Groups.reorder(order,obj("id","b","targetId","d","placement","after"));if(!order.getJSONArray("nodes").getJSONObject(4).getString("id").equals("b"))throw new AssertionError("Drag after");
+  String unchanged=order.toString();try{Groups.reorder(order,obj("id","b","targetId","x","placement","after"));throw new AssertionError("Cross-group drag accepted");}catch(AssertionError e){throw e;}catch(Exception expected){}if(!order.toString().equals(unchanged))throw new AssertionError("Invalid drag changed data");
   System.out.println("Four-way node order, boundaries, unrelated group slots and subscription refresh order passed");
   System.out.println("Atomic batch moves, metadata retention and QR original names passed");
  }

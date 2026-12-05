@@ -16,3 +16,12 @@ test('subscription refresh retains existing custom order, drops removed nodes an
  const old=[{id:'c',name:'Same'},{id:'x'},{id:'a',name:'Same'},{id:'b'}],fresh=[{id:'a',updated:true},{id:'new1'},{id:'c',updated:true},{id:'x'},{id:'new2'}];
  const ordered=preserveNodeOrder(old,fresh);assert.deepEqual(ordered.map(n=>n.id),['c','x','a','new1','new2']);assert.equal(ordered[0].updated,true);assert.deepEqual(fresh.map(n=>n.id),['a','new1','c','x','new2']);
 });
+
+test('drag drops move before/after only inside the same group',()=>{
+ const state={groups:[{id:'x'}],nodes:[{id:'a'},{id:'x',groupId:'x'},{id:'b'},{id:'c'},{id:'d'}],selected:'b'};
+ const move=(id,targetId,placement)=>reorderNode(state,{id,targetId,placement}),order=()=>state.nodes.map(n=>n.id);
+ move('a','c','after');assert.deepEqual(order(),['b','x','c','a','d']);
+ move('d','b','before');assert.deepEqual(order(),['d','x','b','c','a']);
+ move('b','c','after');assert.deepEqual(order(),['d','x','c','b','a']);
+ const before=structuredClone(state);assert.throws(()=>move('a','x','before'));assert.throws(()=>move('a','b','bad'));assert.deepEqual(state,before);assert.equal(state.selected,'b');
+});

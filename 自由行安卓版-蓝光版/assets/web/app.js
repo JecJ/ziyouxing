@@ -105,6 +105,7 @@
     indicator.style.transform = "translateX(" + (r.left - n.left) + "px)";
   }
   function render(force = false) {
+    if (window.ZyxNodeDragging) return;
     if (!state) return;
     document.body.dataset.view = page;
     ZyxI18n.set(state.settings.language);
@@ -203,7 +204,7 @@
     view.animate([{ transform: "translateX(" + (next > previous ? "22px" : "-22px") + ")", opacity: 0.3 }, { transform: "translateX(0)", opacity: 1 }], { duration: 220, easing: "cubic-bezier(.2,.7,.2,1)" });
   }
   function nodeCards(list) {
-    return list.map((n) => `<div class="node-swipe-row" data-search="${esc((n.name + n.type + n.source).toLowerCase())}"><button type="button" class="node-share" data-action="shareNode" data-id="${n.id}" hidden aria-label="\u5206\u4EAB\u8282\u70B9 ${esc(n.name)}">\u5206\u4EAB</button><div class="card node node-selectable ${n.id === state.selected ? "selected" : ""}" data-node-id="${n.id}" role="button" tabindex="0" aria-pressed="${n.id === state.selected}" aria-label="\u9009\u62E9\u8282\u70B9 ${esc(n.name)}"><div class="node-content"><div class="row"><div class="node-heading"><div class="name">${esc(n.name)}</div><div class="sub">${esc(n.source)}</div>${ZyxBridge.summary(state, n)}</div><span class="badge">${esc(n.type.toUpperCase())}</span></div><div class="node-bottom"><div class="node-tools">${n.bridgeNodeId ? '<span class="badge">\u6865\u63A5\u51FA\u53E3</span>' : `<select aria-label="\u8282\u70B9\u5185\u6838" data-change="preference" data-id="${n.id}">${options({ auto: "\u81EA\u52A8\u5185\u6838", ...n.mihomo ? { mihomo: "Mihomo" } : {}, ...n.xray ? { xray: "Xray" } : {} }, n.preference)}</select>`}</div>${n.id === state.selected ? '<span class="node-selected">\u2713 \u5DF2\u9009\u4E2D</span>' : ""}</div><div class="nt-mobile">${ZyxNodeTests.result(n.id)}<div class="nt-buttons">${ZyxBridge.button(n)}${ZyxNodeTests.buttons(n.id)}</div></div></div></div><button type="button" class="node-delete danger" data-action="deleteNode" data-id="${n.id}" hidden aria-label="\u5220\u9664\u8282\u70B9 ${esc(n.name)}">\u5220\u9664</button></div>`).join("");
+    return list.map((n) => `<div class="node-swipe-row" data-search="${esc((n.name + n.type + n.source).toLowerCase())}"><button type="button" class="node-share" data-action="shareNode" data-id="${n.id}" hidden aria-label="\u5206\u4EAB\u8282\u70B9 ${esc(n.name)}">\u5206\u4EAB</button><div class="card node node-selectable compact-node ${n.id === state.selected ? "selected" : ""}" data-node-id="${n.id}" role="button" tabindex="0" aria-pressed="${n.id === state.selected}" aria-label="\u9009\u62E9\u8282\u70B9 ${esc(n.name)}"><div class="node-content"><div class="node-bottom"><div class="node-heading"><div class="name" title="${esc(n.name)}">${esc(n.name)}</div></div><button type="button" class="node-more" data-action="nodeMenu" data-id="${n.id}" aria-label="\u8282\u70B9\u64CD\u4F5C ${esc(n.name)}">\u22EF</button></div><div class="node-meta"><span class="node-protocol">${esc(n.type.toUpperCase())}${n.bridgeNodeId ? " \xB7 \u6865\u63A5" : ""}</span>${n.id === state.selected ? '<span class="compact-selected">\u2713</span>' : ""}<span class="compact-delay">${pickerDelay(n)}</span></div></div></div><button type="button" class="node-delete danger" data-action="deleteNode" data-id="${n.id}" hidden aria-label="\u5220\u9664\u8282\u70B9 ${esc(n.name)}">\u5220\u9664</button></div>`).join("");
   }
   function nodes() {
     return '<input class="search" placeholder="\u641C\u7D22\u6240\u6709\u5206\u7EC4\u4E2D\u7684\u8282\u70B9" id="search">' + (state.nodes.length || ZyxGroups.list(state).length > 1 ? ZyxGroups.render(state, nodeCards) : `<div class="card">${empty("\u2197", "\u8FD8\u6CA1\u6709\u8282\u70B9", "", button("import", "\u5BFC\u5165\u8282\u70B9", "primary") + button("scanQr", "\u626B\u7801\u5BFC\u5165") + button("manageGroups", "\u7BA1\u7406\u5206\u7EC4"))}</div>`);
@@ -324,6 +325,10 @@
         filterNodePicker();
         return;
       }
+      if (a === "nodeMenu") {
+        showNodeMenu(document.querySelector('.node-selectable[data-node-id="' + id + '"]'));
+        return;
+      }
       if (a === "openNodePicker") {
         nodePicker();
         return;
@@ -441,8 +446,8 @@
     hideNodeDelete();
     suppressedNode = card.dataset.nodeId;
     suppressUntil = Date.now() + 1e3;
-    const id = card.dataset.nodeId;
-    modal("\u8282\u70B9\u64CD\u4F5C", `<p class="muted">${esc(nodeName(id))}</p><div class="node-context-options">${button("geMove", "\u7F16\u8F91\u5206\u7EC4", "", id)}${button("geEdit", "\u7F16\u8F91\u8282\u70B9", "", id)}${button("shareNode", "\u5206\u4EAB\u8282\u70B9", "", id)}${button("deleteNode", "\u5220\u9664\u8282\u70B9", "danger", id)}</div>`);
+    const id = card.dataset.nodeId, n = state.nodes.find((n2) => n2.id === id);
+    modal("\u8282\u70B9\u64CD\u4F5C", `<p class="muted" data-user-text>${esc(nodeName(id))}</p><div class="node-options-summary"><span class="badge">${esc(n.type.toUpperCase())}</span><span class="muted" data-user-text>${esc(n.source)}</span></div><div class="field"><label>\u5185\u6838\u504F\u597D</label>${n.bridgeNodeId ? '<span class="badge">\u6865\u63A5\u51FA\u53E3</span>' : `<select aria-label="\u8282\u70B9\u5185\u6838" data-change="preference" data-id="${id}">${options({ auto: "\u81EA\u52A8\u5185\u6838", ...n.mihomo ? { mihomo: "Mihomo" } : {}, ...n.xray ? { xray: "Xray" } : {} }, n.preference)}</select>`}</div><div class="node-menu-tests">${ZyxNodeTests.result(id)}${ZyxNodeTests.buttons(id)}</div><div class="node-context-options">${ZyxBridge.button(n)}${button("geMove", "\u7F16\u8F91\u5206\u7EC4", "", id)}${button("geEdit", "\u7F16\u8F91\u8282\u70B9", "", id)}${button("shareNode", "\u5206\u4EAB\u8282\u70B9", "", id)}${button("deleteNode", "\u5220\u9664\u8282\u70B9", "danger", id)}</div>`);
   }
   function shareOptions(id) {
     hideNodeDelete();

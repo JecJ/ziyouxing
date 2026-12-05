@@ -6,7 +6,7 @@ function download(port,url,kind,tlsOptions={}){return new Promise((resolve,rejec
  const response=res=>{
   res.on('error',e=>finish(e));
   if(res.statusCode<200||res.statusCode>=300)return finish(Error('测试服务响应 '+res.statusCode));
-  if(kind==='delay')return finish(null,{delay:Math.round(performance.now()-start)});
+  if(kind==='delay'){let received=0;res.on('data',chunk=>{received+=chunk.length;if(received>65536)finish(Error('延迟测试响应过大'));});res.on('end',()=>finish(null,{delay:Math.max(1,Math.round(performance.now()-start))}));return;}
   let bytes=0;const transfer=performance.now();const result=()=>({speed:Math.round(bytes/Math.max(.05,(performance.now()-transfer)/1000)),bytes});
   res.on('data',chunk=>{bytes+=chunk.length;if(bytes>=10000000||performance.now()-transfer>=6000)finish(null,result());});res.on('end',()=>bytes?finish(null,result()):finish(Error('测速未收到数据')));
  };

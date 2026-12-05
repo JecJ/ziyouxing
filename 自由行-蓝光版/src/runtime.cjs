@@ -40,17 +40,40 @@ class Runtime {
   }
   async probe(id){const tag=this.mapping[id]?.tag;if(!tag)throw Error('节点未加载');const r=await this.api(`/proxies/${encodeURIComponent(tag)}/delay?timeout=8000&url=${encodeURIComponent('https://www.gstatic.com/generate_204')}`);if(typeof r?.delay!=='number')throw Error('节点连接测试失败');return r.delay;}
   async killCores(){const children=this.children.splice(0);for(const c of children){if(c.exitCode===null){c.kill();await Promise.race([new Promise(r=>c.once('exit',r)),sleep(2500)]);if(c.exitCode===null){try{await exec('taskkill.exe',['/PID',String(c.pid),'/T','/F'],{windowsHide:true,timeout:5000});}catch{}}}}await fs.writeFile(this.childrenFile,'[]');}
+  loadedState(state){const rank=new Map((this.state?.nodes||[]).map((n,i)=>[n.id,i]));return {...state,nodes:[...state.nodes].sort((a,b)=>(rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity))};}
   async reloadMode(state){
     if(this.busy)throw Error('正在处理连接，请稍候');
     if(this.status!=='connected')return;
     this.busy=true;this.onChange?.();
     try{
-      const config=buildConfig(state,{resourceDir:this.resourceDir,runtimeDir:this.dir,token:this.token,ports:this.ports,corePaths:{mihomo:path.join(this.resourceDir,'mihomo.exe'),xray:path.join(this.resourceDir,'xray.exe')},overrides:this.overrides});
+      const config=buildConfig(this.loadedState(state),{resourceDir:this.resourceDir,runtimeDir:this.dir,token:this.token,ports:this.ports,corePaths:{mihomo:path.join(this.resourceDir,'mihomo.exe'),xray:path.join(this.resourceDir,'xray.exe')},overrides:this.overrides});
       const payload=YAML.stringify(config.mihomo);
       await this.api('/configs?force=false','PUT',{payload});
-      this.state=structuredClone(state);
+      this.state=structuredClone(this.loadedState(state));
       await fs.writeFile(path.join(this.dir,'mihomo.yaml'),payload,{mode:0o600});
       this.log('默认模式已切换 · '+({smart:'智能分流',global:'全局代理',direct:'全部直连'}[state.settings.mode]));
+    }finally{this.busy=false;this.onChange?.();}
+  }
+  async switchNode(state){
+    if(this.busy)throw Error('正在处理连接，请稍候');
+    if(this.status!=='connected')return;
+    if(!this.mapping[state.selected])throw Error('节点未加载，请重新连接');
+    const previous=structuredClone(this.state),oldDelay=this.delay;
+    this.busy=true;this.onChange?.();
+    const configFor=s=>buildConfig(this.loadedState(s),{resourceDir:this.resourceDir,runtimeDir:this.dir,token:this.token,ports:this.ports,corePaths:{mihomo:path.join(this.resourceDir,'mihomo.exe'),xray:path.join(this.resourceDir,'xray.exe')},overrides:this.overrides});
+    let applied=false;
+    try{
+      const delay=await this.probe(state.selected);
+      const payload=YAML.stringify(configFor(state).mihomo);
+      applied=true;await this.api('/configs?force=false','PUT',{payload});
+      await this.api('/proxies/PROXY','PUT',{name:this.mapping[state.selected].tag});
+      await fs.writeFile(path.join(this.dir,'mihomo.yaml'),payload,{mode:0o600});
+      this.state=structuredClone(this.loadedState(state));this.delay=delay;this.failures=0;this.retried=false;
+      this.log('已切换节点 · '+state.nodes.find(n=>n.id===state.selected).name);
+      void this.refreshExitInfo();
+    }catch(error){
+      if(applied){try{await this.api('/configs?force=false','PUT',{payload:YAML.stringify(configFor(previous).mihomo)});await this.api('/proxies/PROXY','PUT',{name:this.mapping[previous.selected].tag});}catch(rollback){this.lastError='切换失败，恢复原节点配置失败，请检查连接';throw Error(this.lastError);}}
+      this.state=previous;this.delay=oldDelay;throw error;
     }finally{this.busy=false;this.onChange?.();}
   }
   async checkLocalPort(port){await new Promise((resolve,reject)=>{const s=net.createServer();s.once('error',()=>reject(Error('本地代理端口 '+port+' 已被占用或无法使用')));s.listen(port,'127.0.0.1',()=>s.close(resolve));});}
