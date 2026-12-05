@@ -1,7 +1,7 @@
 from pathlib import Path
 import zipfile,hashlib
 root=Path(__file__).resolve().parent.parent
-target=root/'dist/Ziyouxing-Blueglass-Android-Source-0.1.0.zip'
+target=root/'dist/Ziyouxing-Blueglass-Android-Source-0.1.1.zip'
 with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as out:
     for name in ['src','res','assets','web-src','test']:
         for file in (root/name).rglob('*'):

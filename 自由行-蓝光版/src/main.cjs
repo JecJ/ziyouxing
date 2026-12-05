@@ -8,7 +8,7 @@ const fs=require('node:fs/promises');const path=require('node:path');const {rand
 const {suggestedName}=require('./subscription-name.cjs');
 const {parseProfile,canXray}=require('./profiles.cjs');const {Runtime}=require('./runtime.cjs');
 const {trayStatus,trayMenu}=require('./tray.cjs');
-const {groupList,effectiveGroup,validGroup,saveGroup,deleteGroup,setExpansion,moveNodesGroup}=require('./groups.cjs');
+const {groupList,effectiveGroup,validGroup,saveGroup,deleteGroup,setExpansion,moveNodesGroup,reorderNode,preserveNodeOrder}=require('./groups.cjs');
 const {translate}=require('../ui/i18n.js');
 const {rememberConnection,shouldResume,shouldShow}=require('./startup-state.cjs');
 let trayKey='';
@@ -45,6 +45,7 @@ function applyTheme(){nativeTheme.themeSource=state.settings.theme;win?.setBackg
 const {subscriptionText}=require('./subscription-fetch.cjs');
 
 const actions={
+  async reorderNode(p){const result=reorderNode(state,p);if(result.moved)await save();return result;},
   previewImport(p){const parsed=parseProfile(String(p.text||''),'扫码导入');return {count:parsed.nodes.length,name:parsed.nodes.length===1?parsed.nodes[0].name:'',names:parsed.nodes.map(n=>n.name)};},
   async moveNodesGroup(p){const result=moveNodesGroup(state,p);await save();return result;},
   state:()=>publicState(),
@@ -67,7 +68,7 @@ const actions={
     const removed=new Set(old.filter(o=>!parsed.nodes.some(n=>n.id===o.id)).map(o=>o.id));
     checkBridgeReferences(state.nodes,removed);
     if(state.apps.some(a=>removed.has(a.nodeId)))throw Error('更新会移除应用指定的节点，请先修改应用规则。');
-    state.nodes=state.nodes.filter(n=>n.subscriptionId!==s.id).concat(parsed.nodes);if(selection)state.selected=parsed.nodes.find(n=>n.name===selection)?.id||parsed.nodes[0].id;s.name=name;s.updatedAt=Date.now();await save();return {count:parsed.nodes.length,warnings:parsed.warnings};},
+    state.nodes=preserveNodeOrder(state.nodes,state.nodes.filter(n=>n.subscriptionId!==s.id).concat(parsed.nodes));if(selection)state.selected=parsed.nodes.find(n=>n.name===selection)?.id||parsed.nodes[0].id;s.name=name;s.updatedAt=Date.now();await save();return {count:parsed.nodes.length,warnings:parsed.warnings};},
   async deleteSubscription(p){const ids=state.nodes.filter(n=>n.subscriptionId===p.id).map(n=>n.id);checkBridgeReferences(state.nodes,ids);if(state.apps.some(a=>ids.includes(a.nodeId)))throw Error('请先解除应用对该订阅节点的指定');await disconnectBeforeEdit();state.nodes=state.nodes.filter(n=>n.subscriptionId!==p.id);state.subscriptions=state.subscriptions.filter(s=>s.id!==p.id);if(ids.includes(state.selected))state.selected=state.nodes[0]?.id||null;await save();},
   async selectNode(p){if(!state.nodes.some(n=>n.id===p.id))throw Error('节点不存在');await disconnectBeforeEdit();state.selected=p.id;await save();},
   async nodePreference(p){const n=state.nodes.find(n=>n.id===p.id);if(!n||!['auto','mihomo','xray'].includes(p.preference))throw Error('设置无效');if(p.preference==='mihomo'&&!n.mihomo)throw Error('该节点仅支持 Xray');if(p.preference==='xray'&&!canXray(n))throw Error('该节点不能转换到 Xray');await disconnectBeforeEdit();n.preference=p.preference;await save();},

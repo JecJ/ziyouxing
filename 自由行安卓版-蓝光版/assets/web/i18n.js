@@ -1,6 +1,12 @@
 (function(root) {
   "use strict";
   const en = {
+    "\u6392\u5E8F": "Order",
+    "\u8C03\u6574\u8282\u70B9\u987A\u5E8F": "Reorder node",
+    "\u4E0A\u79FB\u81F3\u9876": "Move to top",
+    "\u4E0A\u79FB": "Move up",
+    "\u4E0B\u79FB": "Move down",
+    "\u4E0B\u79FB\u81F3\u5E95": "Move to bottom",
     "\u521B\u5EFA\u5E76\u9009\u62E9": "Create and select",
     "\u6279\u91CF\u7BA1\u7406": "Batch manage",
     "\u6279\u91CF\u79FB\u52A8\u8282\u70B9": "Move nodes",
