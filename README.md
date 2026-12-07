@@ -21,3 +21,7 @@ Windows / Android 双内核网络客户端。安装包、源码和使用说明�
 ## Android 扫码修复已合并
 
 包含内部版本 5 的离线扫码、原生主后摄选择、授权后镜头确认及相机中断重试修复。真机验证记录与复现步骤保留在 Android test/qr-device/。历史修复发布：https://github.com/JecJ/ziyouxing/releases/tag/v0.1.0-android-hotfix.1 。本次内部版本为 8。
+
+## 交流与反馈
+
+[加入 Telegram 群组](https://t.me/ziyxing)
