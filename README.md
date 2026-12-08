@@ -1,6 +1,12 @@
 # 自由行 · 蓝光版
 
-Windows / Android 双内核网络客户端。安装包、源码和使用说明：[Windows / Android 0.1.7 发布](https://github.com/JecJ/ziyouxing/releases/tag/v0.1.7)。
+Windows / Android 双内核网络客户端。安装包、源码和使用说明：[Windows / Android 0.1.8 发布](https://github.com/JecJ/ziyouxing/releases/tag/v0.1.8)。
+
+## 0.1.8：真连接延迟复用修正
+
+此前虽两次请求取较小值，但 Windows 每次关闭 CONNECT/TLS 连接，Android 每次调用 disconnect()，导致重复握手，使结果容易偏高。现改为同一次节点测试内复用连接池，完整消费响应后保留连接，间隔 100 ms 再测并取较小有效值。保持 HTTPS 证书校验、节点隔离、测试地址回退和失败提示，不做固定扣减。Windows 连接池在测试结束销毁，Android 测试结束停止独立内核并断开其连接。
+
+Windows 新增真实本地 TLS 代理验证，两次请求只建立一个 CONNECT/TLS 隧道，另一个节点使用独立连接池；不可信证书仍拒绝。Android JVM 回归验证两次 HTTP GET 只建立一条 SOCKS 连接；未进行手机真机 VPN 或同节点 v2rayN 数值对比验收。
 
 ## 0.1.7：分组拖动与任务栏最小化
 
@@ -36,13 +42,13 @@ Windows / Android 双内核网络客户端。安装包、源码和使用说明�
 
 ## 目录与版本
 
-`自由行-蓝光版/` 为 Windows 0.1.7；`自由行安卓版-蓝光版/` 为 Android 0.1.7，versionCode 9，沿用原签名。原稳定版目录和发布记录保留，蓝光版应用标识和资料独立。
+`自由行-蓝光版/` 为 Windows 0.1.8；`自由行安卓版-蓝光版/` 为 Android 0.1.8，versionCode 10，沿用原签名。原稳定版目录和发布记录保留，蓝光版应用标识和资料独立。
 
 源码不含真实节点、订阅、签名私钥或用户资料。原创源码采用 GPL-3.0-or-later，第三方许可见对应说明。延迟方法参考：[v2rayN ConnectionHandler](https://github.com/2dust/v2rayN/blob/master/v2rayN/ServiceLib/Handler/ConnectionHandler.cs)。不同平台、内核、连接复用和网络环境会影响数值。
 
 ## Android 扫码修复已合并
 
-包含内部版本 5 的离线扫码、原生主后摄选择、授权后镜头确认及相机中断重试修复。真机验证记录与复现步骤保留在 Android test/qr-device/。历史修复发布：https://github.com/JecJ/ziyouxing/releases/tag/v0.1.0-android-hotfix.1 。本次内部版本为 9。
+包含内部版本 5 的离线扫码、原生主后摄选择、授权后镜头确认及相机中断重试修复。真机验证记录与复现步骤保留在 Android test/qr-device/。历史修复发布：https://github.com/JecJ/ziyouxing/releases/tag/v0.1.0-android-hotfix.1 。本次内部版本为 10。
 
 ## 交流与反馈
 
