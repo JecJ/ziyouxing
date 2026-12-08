@@ -1,9 +1,10 @@
+const {shareData}=require('./profile-share.cjs');
 const {windowOptions,attachWindowChrome}=require('./window-chrome.cjs');
 const {normalizeLanding}=require('./landing-proxy.cjs');
 const {bridgeable,validateBridge,checkBridgeReferences}=require('./node-bridge.cjs');
 const {NodeTester}=require('./node-tester.cjs');let nodeTester;
 const {nodeEditData,editedNode}=require('./node-editor.cjs');
-const {app,BrowserWindow,ipcMain,nativeTheme,dialog,safeStorage,Tray,Menu,nativeImage}=require('electron');
+const {app,BrowserWindow,ipcMain,nativeTheme,dialog,safeStorage,Tray,Menu,nativeImage,clipboard}=require('electron');
 const fs=require('node:fs/promises');const path=require('node:path');const {randomUUID}=require('node:crypto');const {spawn,execFile}=require('node:child_process');const {promisify}=require('node:util');
 const {suggestedName}=require('./subscription-name.cjs');
 const {parseProfile,canXray}=require('./profiles.cjs');const {Runtime}=require('./runtime.cjs');
@@ -45,6 +46,8 @@ function applyTheme(){nativeTheme.themeSource=state.settings.theme;win?.setBackg
 const {subscriptionText}=require('./subscription-fetch.cjs');
 
 const actions={
+  shareData(p){return shareData(state,p);},
+  copyShare(p){const data=shareData(state,p);clipboard.writeText(data.text);return {copied:true};},
   async reorderNode(p){const result=reorderNode(state,p);if(result.moved)await save();return result;},
   previewImport(p){const parsed=parseProfile(String(p.text||''),'扫码导入');return {count:parsed.nodes.length,name:parsed.nodes.length===1?parsed.nodes[0].name:'',names:parsed.nodes.map(n=>n.name)};},
   async moveNodesGroup(p){const result=moveNodesGroup(state,p);await save();return result;},
@@ -114,7 +117,7 @@ else {
     win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',e=>e.preventDefault());
     ipcMain.handle('zyx:action',async(event,action,payload={})=>{
       if(event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||!Object.hasOwn(actions,action))return {ok:false,error:'请求无效'};
-      const read=['state','previewImport','runningApps','testNode','chooseApp'].includes(action);if(!read&&mutating)return {ok:false,error:'操作处理中，请稍候'};
+      const read=['state','previewImport','runningApps','testNode','chooseApp','shareData','copyShare'].includes(action);if(!read&&mutating)return {ok:false,error:'操作处理中，请稍候'};
       if(!read)mutating=true;
       try{const value=await actions[action](payload);emit();return {ok:true,value};}catch(e){return {ok:false,error:runtime.cleanError(e)};}finally{if(!read){mutating=false;updateTray();}}
     });

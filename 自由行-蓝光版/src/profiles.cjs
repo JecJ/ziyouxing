@@ -18,7 +18,7 @@ function uri(line,source) {
     const v=JSON.parse(base64(line.slice(8))); const p={name:v.ps,type:'vmess',server:v.add,port:Number(v.port),uuid:v.id,alterId:Number(v.aid||0),cipher:v.scy||'auto',udp:true,tls:v.tls==='tls',servername:v.sni||v.host,'client-fingerprint':v.fp||'chrome'};
     if(v.net==='ws'){p.network='ws';p['ws-opts']={path:v.path||'/',headers:{Host:v.host||v.add}};}
     else if(v.net==='grpc'){p.network='grpc';p['grpc-opts']={'grpc-service-name':v.path||''};}
-    else if(v.net && !['tcp','raw'].includes(v.net)){const host=String(v.add).includes(':')?'['+v.add+']':v.add,u=new URL('vmess://'+encodeURIComponent(v.id)+'@'+host+':'+v.port);for(const [k,value] of Object.entries({type:v.net,security:v.tls||'none',encryption:v.scy||'auto',alterId:v.aid||0,sni:v.sni||v.host||v.add,fp:v.fp||'chrome',path:v.path||'/',host:v.host||'',mode:v.type||'auto',serviceName:v.path||'',alpn:v.alpn||'',allowInsecure:v.insecure||'0'}))u.searchParams.set(k,String(value));return xrayUri(u,source);}
+    else if(v.net && !['tcp','raw'].includes(v.net)){const host=String(v.add).includes(':')?'['+v.add+']':v.add,u=new URL('vmess://'+encodeURIComponent(v.id)+'@'+host+':'+v.port);u.hash=cleanName(v.ps||v.add);for(const [k,value] of Object.entries({type:v.net,security:v.tls||'none',encryption:v.scy||'auto',alterId:v.aid||0,sni:v.sni||v.host||v.add,fp:v.fp||'chrome',path:v.path||'/',host:v.host||'',mode:v.type||'auto',serviceName:v.path||'',alpn:v.alpn||'',allowInsecure:v.insecure||'0'}))u.searchParams.set(k,String(value));return xrayUri(u,source);}
     return wrap(p,source);
   }
   if(line.startsWith('ss://')) {
@@ -65,7 +65,7 @@ function parseProfile(content,source='本地导入') {
   if(!text.includes('://')&&!/^(\{|\[|proxies\s*:)/.test(text)&&/^[\w+/=\s-]+$/.test(text)) {const decoded=base64(text);if(decoded.includes('://'))text=decoded;}
   const nodes=[],warnings=[];
   if(/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) {
-    for(const [i,line] of text.split(/\r?\n/).entries()){if(!line.trim())continue;try{nodes.push(uri(line.trim(),source));}catch(e){warnings.push(`第 ${i+1} 行：${e.message}`);}}
+    for(const [i,line] of text.split(/\r?\n/).entries()){if(!line.trim())continue;try{nodes.push({...uri(line.trim(),source),shareUri:line.trim()});}catch(e){warnings.push(`第 ${i+1} 行：${e.message}`);}}
   } else {
     const doc=YAML.parseDocument(text,{maxAliasCount:50,uniqueKeys:true});if(doc.errors.length)throw Error('配置格式错误：'+doc.errors[0].message);
     const value=doc.toJS({maxAliasCount:50});

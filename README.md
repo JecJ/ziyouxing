@@ -1,8 +1,15 @@
-# 自由行 · 蓝光版 0.1.3
+# 自由行 · 蓝光版
 
-Windows / Android 双内核网络客户端。安装包、源码和使用说明：[0.1.3 发布](https://github.com/JecJ/ziyouxing/releases/tag/v0.1.3)。
+Windows / Android 双内核网络客户端。安装包、源码和使用说明：[Windows 0.1.4 发布](https://github.com/JecJ/ziyouxing/releases/tag/v0.1.4)。
 
-## 本次更新
+## Windows 0.1.4：节点与订阅分享
+
+- 节点列表、分组管理和订阅管理均可分享，支持复制链接及二维码。
+- 常见节点优先使用标准 URI；复杂配置使用完整配置链接，供自由行无损导入。订阅分享保留原始 URL。
+- 分享不切换节点、不停止连接；只导出指定项，不包含其他节点、应用规则或桥接上游。
+- 84 项回归及节点/订阅链接复制、二维码回读检查通过。Android 本次不变，仍使用 [0.1.3](https://github.com/JecJ/ziyouxing/releases/tag/v0.1.3)。
+
+## 0.1.3 功能基线
 
 - 拖动排序改为整张节点/整行抬起跟随，其他节点平滑让位并留出落点空位；松手后吸附并保存顺序，取消则还原。
 - 两端排序旁新增六点拖动把手，同组内上下拖动，支持边缘滚动；原四项排序保留，顺序保存且不切换当前节点。
@@ -14,7 +21,7 @@ Windows / Android 双内核网络客户端。安装包、源码和使用说明�
 
 ## 目录与版本
 
-`自由行-蓝光版/` 为 Windows 0.1.3；`自由行安卓版-蓝光版/` 为 Android 0.1.3，versionCode 8，沿用原签名。原稳定版目录和发布记录保留，蓝光版应用标识和资料独立。
+`自由行-蓝光版/` 为 Windows 0.1.4；`自由行安卓版-蓝光版/` 为 Android 0.1.3，versionCode 8，沿用原签名。原稳定版目录和发布记录保留，蓝光版应用标识和资料独立。
 
 源码不含真实节点、订阅、签名私钥或用户资料。原创源码采用 GPL-3.0-or-later，第三方许可见对应说明。延迟方法参考：[v2rayN ConnectionHandler](https://github.com/2dust/v2rayN/blob/master/v2rayN/ServiceLib/Handler/ConnectionHandler.cs)。不同平台、内核、连接复用和网络环境会影响数值。
 
