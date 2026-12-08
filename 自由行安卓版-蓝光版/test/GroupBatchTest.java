@@ -17,6 +17,14 @@ public class GroupBatchTest {
   Groups.reorder(order,obj("id","b","targetId","a","placement","before"));if(!order.getJSONArray("nodes").getJSONObject(0).getString("id").equals("b"))throw new AssertionError("Drag before");
   Groups.reorder(order,obj("id","b","targetId","d","placement","after"));if(!order.getJSONArray("nodes").getJSONObject(4).getString("id").equals("b"))throw new AssertionError("Drag after");
   String unchanged=order.toString();try{Groups.reorder(order,obj("id","b","targetId","x","placement","after"));throw new AssertionError("Cross-group drag accepted");}catch(AssertionError e){throw e;}catch(Exception expected){}if(!order.toString().equals(unchanged))throw new AssertionError("Invalid drag changed data");
+  String nodesBefore=order.getJSONArray("nodes").toString();order.put("expandedGroups",arr("sub:s"));
+  Groups.reorderGroup(order,obj("id","sub:s","targetId","x","placement","before"));
+  JSONObject loaded=new JSONObject(order.toString());if(!Groups.list(loaded).getJSONObject(1).getString("id").equals("sub:s"))throw new AssertionError("Group order reload");
+  Groups.reorderGroup(order,obj("id","","targetId","x","placement","after"));if(!Groups.list(order).getJSONObject(2).getString("id").equals(""))throw new AssertionError("Default group drag");
+  if(!order.getJSONArray("nodes").toString().equals(nodesBefore)||!order.getString("selected").equals("b")||!order.getJSONArray("expandedGroups").getString(0).equals("sub:s"))throw new AssertionError("Group drag changed node/expansion state");
+  String groupBefore=order.toString();try{Groups.reorderGroup(order,obj("id","x","targetId","missing","placement","before"));throw new AssertionError("Missing group accepted");}catch(AssertionError e){throw e;}catch(Exception expected){}if(!order.toString().equals(groupBefore))throw new AssertionError("Invalid group drop mutated state");
+  Groups.save(order,obj("name","New"));if(!Groups.list(order).getJSONObject(3).getString("name").equals("New"))throw new AssertionError("New group should append");
+  System.out.println("Group drag, reload, new groups and node/expansion preservation passed");
   System.out.println("Four-way node order, boundaries, unrelated group slots and subscription refresh order passed");
   System.out.println("Atomic batch moves, metadata retention and QR original names passed");
  }

@@ -42,11 +42,11 @@ foreach($variant in @('arm64-v8a','universal')){
   Check 'APK assembly'
   & "$sdk\zipalign.exe" -f -P 16 4 out\unsigned.apk out\aligned.apk
   Check 'zipalign'
-  $target="dist\Ziyouxing-Blueglass-Android-0.1.3-$variant.apk"
+  $target="dist\Ziyouxing-Blueglass-Android-0.1.7-$variant.apk"
   & "$sdk\apksigner.bat" sign --ks $key --ks-key-alias ziyouxing --ks-pass env:ZYX_KEY_PASSWORD --out $target out\aligned.apk
   Check 'sign'
   & "$sdk\apksigner.bat" verify --verbose $target
   Check 'signature verify'
 }
 Remove-Item Env:ZYX_KEY_PASSWORD
-Get-FileHash -LiteralPath dist\Ziyouxing-Blueglass-Android-0.1.3-arm64-v8a.apk,dist\Ziyouxing-Blueglass-Android-0.1.3-universal.apk | ForEach-Object {$_.Hash.ToLower()+'  '+[IO.Path]::GetFileName($_.Path)} | Set-Content -LiteralPath dist\SHA256SUMS.txt -Encoding UTF8
+Get-FileHash -LiteralPath dist\Ziyouxing-Blueglass-Android-0.1.7-arm64-v8a.apk,dist\Ziyouxing-Blueglass-Android-0.1.7-universal.apk | ForEach-Object {$_.Hash.ToLower()+'  '+[IO.Path]::GetFileName($_.Path)} | Set-Content -LiteralPath dist\SHA256SUMS.txt -Encoding UTF8

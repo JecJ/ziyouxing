@@ -1,6 +1,7 @@
 (function(root) {
   "use strict";
   const en = {
+    "\u62D6\u52A8\u5206\u7EC4": "Drag group",
     "\u6392\u5E8F": "Order",
     "\u8C03\u6574\u8282\u70B9\u987A\u5E8F": "Reorder node",
     "\u4E0A\u79FB\u81F3\u9876": "Move to top",

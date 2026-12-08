@@ -1,6 +1,6 @@
 {
   "name": "ziyouxing-blueglass",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "private": true,
   "description": "自由行 · 蓝光 UI 试验版",
   "author": "自由行",
@@ -41,7 +41,8 @@
       "THIRD-PARTY-NOTICES.txt"
     ],
     "asarUnpack": [
-      "src/windows-proxy.ps1"
+      "src/windows-proxy.ps1",
+      "src/taskbar-target.ps1"
     ],
     "extraResources": [
       {

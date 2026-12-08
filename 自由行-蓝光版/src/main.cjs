@@ -9,7 +9,7 @@ const fs=require('node:fs/promises');const path=require('node:path');const {rand
 const {suggestedName}=require('./subscription-name.cjs');
 const {parseProfile,canXray}=require('./profiles.cjs');const {Runtime}=require('./runtime.cjs');
 const {trayStatus,trayMenu}=require('./tray.cjs');
-const {groupList,effectiveGroup,validGroup,saveGroup,deleteGroup,setExpansion,moveNodesGroup,reorderNode,preserveNodeOrder}=require('./groups.cjs');
+const {groupList,effectiveGroup,validGroup,saveGroup,deleteGroup,setExpansion,moveNodesGroup,reorderNode,reorderGroup,preserveNodeOrder}=require('./groups.cjs');
 const {translate}=require('../ui/i18n.js');
 const {rememberConnection,shouldResume,shouldShow}=require('./startup-state.cjs');
 let trayKey='';
@@ -17,6 +17,7 @@ let win,tray,runtime,state,storeFile,quitting=false,mutating=false;
 const smoke=process.argv.includes('--ui-smoke');
 const smokeOut=process.env.ZYX_SMOKE_OUTPUT||path.resolve(__dirname,'../test-output');
 app.setName('Ziyouxing Blueglass');
+if(process.platform==='win32')app.setAppUserModelId('app.ziyouxing.blueglass');
 app.setPath('userData',path.join(app.getPath('appData'),'Ziyouxing-Blueglass'));
 if(smoke)app.setPath('userData',path.join(smokeOut,'ui-profile'));
 const defaults=()=>({version:1,nodes:[],groups:[],selected:null,apps:[],rules:[],subscriptions:[],settings:{theme:'light',mode:'smart',tun:false,systemProxy:true,closeToTray:true,startAtLogin:false,silentStart:false,language:'zh-CN',localPort:57700}});
@@ -48,6 +49,7 @@ const {subscriptionText}=require('./subscription-fetch.cjs');
 const actions={
   shareData(p){return shareData(state,p);},
   copyShare(p){const data=shareData(state,p);clipboard.writeText(data.text);return {copied:true};},
+  async reorderGroup(p){const result=reorderGroup(state,p);if(result.moved)await save();return result;},
   async reorderNode(p){const result=reorderNode(state,p);if(result.moved)await save();return result;},
   previewImport(p){const parsed=parseProfile(String(p.text||''),'扫码导入');return {count:parsed.nodes.length,name:parsed.nodes.length===1?parsed.nodes[0].name:'',names:parsed.nodes.map(n=>n.name)};},
   async moveNodesGroup(p){const result=moveNodesGroup(state,p);await save();return result;},

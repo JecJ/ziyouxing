@@ -59,5 +59,5 @@
  document.addEventListener('pointerup',function(e){void finishDrag(e,false);},true);document.addEventListener('pointercancel',function(e){void finishDrag(e,true);},true);
  window.addEventListener('blur',function(){if(drag)void finishDrag({pointerId:drag.pointer,preventDefault:function(){},stopImmediatePropagation:function(){}},true);});
  document.addEventListener('click',function(e){if(e.target.closest('[data-node-drag]')||(Date.now()<ignoreDragClick&&e.target.closest('.node-selectable,tr[data-search]'))){e.preventDefault();e.stopImmediatePropagation();}},true);
- root.ZyxGroupWorkflows={init:function(api){host=api;},sync:decorate,preview:preview,closeIfOpen:closeCreate};
+ root.ZyxGroupWorkflows={init:function(api){host=api;root.ZyxGroupDrag.init(api);},sync:decorate,preview:preview,closeIfOpen:closeCreate};
 })(window);
