@@ -107,7 +107,7 @@ refresh().catch(e=>toast(e.message));
 ZyxGroupEditor.init({state:()=>S,call,modal,notice:toast,refresh:refresh});
 let backdropDialog=null;
 document.addEventListener('pointerdown',e=>{const d=e.target.closest('dialog');if(!d)return;const r=d.getBoundingClientRect();backdropDialog=e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)?d:null;},true);
-document.addEventListener('click',e=>{const d=e.target.closest('dialog');if(!d||d!==backdropDialog)return;const r=d.getBoundingClientRect();backdropDialog=null;if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)return;e.preventDefault();e.stopImmediatePropagation();if(d.classList.contains('qr-dialog'))ZyxQr.stop();else closeModal();},true);
+document.addEventListener('click',e=>{const d=e.target.closest('dialog');if(!d||d!==backdropDialog)return;const r=d.getBoundingClientRect();backdropDialog=null;if(e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)return;e.preventDefault();e.stopImmediatePropagation();if(d.id==='modal'&&d.querySelector('#import-form'))return;if(d.classList.contains('qr-dialog'))ZyxQr.stop();else closeModal();},true);
 
 ZyxNodeTests.init({state:()=>S,call,notice:toast,render:()=>render(true)});
 
