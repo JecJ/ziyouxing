@@ -1,6 +1,10 @@
 # 自由行 · 蓝光版
 
-Windows / Android 双内核网络客户端。安装包、源码和使用说明：[Windows 0.1.5 发布](https://github.com/JecJ/ziyouxing/releases/tag/v0.1.5)。
+Windows / Android 双内核网络客户端。安装包、源码和使用说明：[Windows 0.1.6 发布](https://github.com/JecJ/ziyouxing/releases/tag/v0.1.6)。
+
+## Windows 0.1.6：添加应用搜索
+
+应用分流的“添加应用”弹窗可按名称、进程名或路径实时搜索，不区分大小写并忽略首尾空格。清空恢复全部列表，无结果时仍可选择 EXE 文件。筛选后选择不会错位，也不会改变已有规则或连接状态。
 
 ## Windows 0.1.5：导入草稿保护
 
@@ -25,7 +29,7 @@ Windows / Android 双内核网络客户端。安装包、源码和使用说明�
 
 ## 目录与版本
 
-`自由行-蓝光版/` 为 Windows 0.1.5；`自由行安卓版-蓝光版/` 为 Android 0.1.3，versionCode 8，沿用原签名。原稳定版目录和发布记录保留，蓝光版应用标识和资料独立。
+`自由行-蓝光版/` 为 Windows 0.1.6；`自由行安卓版-蓝光版/` 为 Android 0.1.3，versionCode 8，沿用原签名。原稳定版目录和发布记录保留，蓝光版应用标识和资料独立。
 
 源码不含真实节点、订阅、签名私钥或用户资料。原创源码采用 GPL-3.0-or-later，第三方许可见对应说明。延迟方法参考：[v2rayN ConnectionHandler](https://github.com/2dust/v2rayN/blob/master/v2rayN/ServiceLib/Handler/ConnectionHandler.cs)。不同平台、内核、连接复用和网络环境会影响数值。
 
