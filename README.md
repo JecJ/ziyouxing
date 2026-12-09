@@ -1,6 +1,12 @@
 # 自由行 · 蓝光版
 
-Windows / Android 双内核网络客户端。安装包、源码和使用说明：[Windows / Android 0.1.8 发布](https://github.com/JecJ/ziyouxing/releases/tag/v0.1.8)。
+Windows / Android 双内核网络客户端。安装包、源码和使用说明：[Windows 0.1.9 发布](https://github.com/JecJ/ziyouxing/releases/tag/v0.1.9) / [Android 0.1.8 发布](https://github.com/JecJ/ziyouxing/releases/tag/v0.1.8)。
+
+## Windows 0.1.9：收拢到自己的任务栏图标
+
+修复旧式 Windows 任务栏只暴露标签页而非 Button 时，图标定位失败后动画错误飞向任务栏中央的问题。新增 MSAA 兼容定位，与 UI Automation 一起查找自由行蓝光版自己的图标；蓝光版名称优先于原版通用名称。最小化前重新读取实际图标位置，整窗向图标中心收拢，保留透明圆角与原窗口还原位置。定位器常驻并在退出时关闭，图标位置变化后不沿用旧落点。找不到图标时直接最小化，不再使用任务栏中间作为替代。
+
+96 项核心测试通过；在当前 Windows 的真实任务栏上验证 MSAA 图标位置、整窗动画落点、还原边界，另验证图标位置变化、定位器退出与多屏 DPI 几何。Android 本次不变，保持 0.1.8。
 
 ## 0.1.8：真连接延迟复用修正
 
@@ -42,7 +48,7 @@ Windows 新增真实本地 TLS 代理验证，两次请求只建立一个 CONNEC
 
 ## 目录与版本
 
-`自由行-蓝光版/` 为 Windows 0.1.8；`自由行安卓版-蓝光版/` 为 Android 0.1.8，versionCode 10，沿用原签名。原稳定版目录和发布记录保留，蓝光版应用标识和资料独立。
+`自由行-蓝光版/` 为 Windows 0.1.9；`自由行安卓版-蓝光版/` 为 Android 0.1.8，versionCode 10，沿用原签名。原稳定版目录和发布记录保留，蓝光版应用标识和资料独立。
 
 源码不含真实节点、订阅、签名私钥或用户资料。原创源码采用 GPL-3.0-or-later，第三方许可见对应说明。延迟方法参考：[v2rayN ConnectionHandler](https://github.com/2dust/v2rayN/blob/master/v2rayN/ServiceLib/Handler/ConnectionHandler.cs)。不同平台、内核、连接复用和网络环境会影响数值。
 

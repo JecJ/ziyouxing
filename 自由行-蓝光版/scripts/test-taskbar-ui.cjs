@@ -1,0 +1,12 @@
+const {app,BrowserWindow,screen}=require('electron'),path=require('node:path'),fs=require('node:fs/promises'),assert=require('node:assert/strict');
+const {windowOptions}=require('../src/window-chrome.cjs'),{attachTaskbarMotion}=require('../src/taskbar-motion.cjs');
+app.disableHardwareAcceleration();app.setPath('userData',path.resolve(__dirname,'../test-output/taskbar-icon-ui'));app.on('window-all-closed',()=>{});
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+app.whenReady().then(async()=>{
+ app.setAppUserModelId('app.ziyouxing.blueglass');const win=new BrowserWindow({...windowOptions,width:900,height:650,show:false,webPreferences:{sandbox:true,contextIsolation:true,backgroundThrottling:false}});
+ const motion=attachTaskbarMotion(win,{BrowserWindow,screen});await win.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent('<title>自由行·蓝光</title><style>body{margin:0;background:linear-gradient(135deg,#def3ff,#a4bde9);color:#17395a;font:26px sans-serif;border-radius:24px;padding:40px}h1{font-size:28px}</style><h1>自由行 · 任务栏图标动画验证</h1><p>仅示例界面，不载入节点或个人资料。</p>'));win.showInactive();await wait(1200);await motion.refreshTarget();
+ const icon=motion.getTarget();assert.ok(icon&&/^taskbar-button(?:-msaa)?$/.test(icon.source),'Actual app icon must be located');const before=win.getBounds();await motion.minimize();assert.equal(win.isMinimized(),true);
+ const overlay=BrowserWindow.getAllWindows().find(w=>w!==win);assert.ok(overlay);const landing=await overlay.webContents.executeJavaScript('({bounds:config.bounds,from:config.from,to:config.to,target:config.targetRect,source:config.targetSource})');
+ assert.match(landing.source,/^taskbar-button(?:-msaa)?$/);const actual={x:landing.bounds.x+landing.to.x+landing.to.width/2,y:landing.bounds.y+landing.to.y+landing.to.height/2};assert.ok(Math.abs(actual.x-(icon.rect.x+icon.rect.width/2))<=1);assert.ok(Math.abs(actual.y-(icon.rect.y+icon.rect.height/2))<=1);assert.equal(overlay.isVisible(),false);
+ win.restore();win.showInactive();await wait(200);assert.deepEqual(win.getBounds(),before);const report={version:require('../package.json').version,source:landing.source,icon:icon.rect,animationLanding:actual,restoreBoundsUnchanged:true,helperQueriesFresh:true};await fs.writeFile(path.resolve(__dirname,'../dist/Taskbar-Icon-Verification-0.1.9.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));win.destroy();app.quit();
+}).catch(e=>{console.error(e.stack);app.exit(1);});
