@@ -2,6 +2,8 @@
 
 Windows / Android 双内核网络客户端。安装包、源码和使用说明：[Windows 0.1.9 发布](https://github.com/JecJ/ziyouxing/releases/tag/v0.1.9) / [Android 0.1.8 发布](https://github.com/JecJ/ziyouxing/releases/tag/v0.1.8)。
 
+[自由行原版 macOS 1.1.2-mac.1 测试版下载](https://github.com/JecJ/ziyouxing/releases/tag/v1.1.2-mac.1) · [源码及构建说明](macOS/README.md)
+
 ## Windows 0.1.9：收拢到自己的任务栏图标
 
 修复旧式 Windows 任务栏只暴露标签页而非 Button 时，图标定位失败后动画错误飞向任务栏中央的问题。新增 MSAA 兼容定位，与 UI Automation 一起查找自由行蓝光版自己的图标；蓝光版名称优先于原版通用名称。最小化前重新读取实际图标位置，整窗向图标中心收拢，保留透明圆角与原窗口还原位置。定位器常驻并在退出时关闭，图标位置变化后不沿用旧落点。找不到图标时直接最小化，不再使用任务栏中间作为替代。

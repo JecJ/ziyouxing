@@ -1,0 +1,2 @@
+async function probeTargets(runtime,id,targets){let last;for(const url of targets){try{const r=await runtime.api(`/proxies/${encodeURIComponent(runtime.mapping[id].tag)}/delay?timeout=4000&url=${encodeURIComponent(url)}`);if(typeof r?.delay==='number'&&r.delay>=0)return {delay:r.delay,target:new URL(url).hostname};throw Error('无有效延迟');}catch(e){last=e;}}throw Error('测试地址均未响应；节点可能仍可访问其他网站。'+(last?.message||''));}
+module.exports={probeTargets};
