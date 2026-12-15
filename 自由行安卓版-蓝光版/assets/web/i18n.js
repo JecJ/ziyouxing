@@ -27,7 +27,7 @@
     "\u5DF2\u5C31\u7EEA\u3002": "ready to go.",
     "\u53CC\u5185\u6838\u534F\u540C \xB7 \u667A\u80FD\u5206\u6D41 \xB7 \u4F60\u7684\u7F51\u7EDC\uFF0C\u7531\u4F60\u51B3\u5B9A\u3002": "Dual core \xB7 Smart routing \xB7 Your network, your way.",
     "\u53CC\u5185\u6838\u534F\u540C \xB7 \u667A\u80FD\u5206\u6D41": "Dual core \xB7 Smart routing",
-    "\u5F53\u524D\u8282\u70B9 \xB7 \u7BA1\u7406\u8282\u70B9 \u2197": "Current node \xB7 Manage \u2197",
+    "\u5F53\u524D\u8282\u70B9 \xB7 \u7BA1\u7406\u8282\u70B9": "Current node \xB7 Manage",
     "\u8FDE\u63A5\u5EF6\u8FDF": "Latency",
     "\u53EF\u7528\u8282\u70B9": "Imported nodes",
     "\u5B9E\u65F6\u7F51\u7EDC\u6D41\u91CF": "Live traffic",
