@@ -83,10 +83,7 @@ def build(arch, source):
                     CFBundleShortVersionString='1.1.2', CFBundleVersion='1.1.2', CFBundleIconFile='ziyouxing.icns',
                     NSCameraUsageDescription='用于扫描节点或订阅二维码。', NSHighResolutionCapable=True)
         write(z, app + 'Contents/Info.plist', plistlib.dumps(info))
-        png = (ROOT / 'assets/icon.png').read_bytes()
-        assert struct.unpack('>II', png[16:24]) == (256, 256)
-        chunk = b'ic08' + struct.pack('>I', 8 + len(png)) + png
-        write(z, app + 'Contents/Resources/ziyouxing.icns', b'icns' + struct.pack('>I', 8 + len(chunk)) + chunk)
+        write(z, app + 'Contents/Resources/ziyouxing.icns', (ROOT / 'assets/ziyouxing.icns').read_bytes())
         app_dir = app + 'Contents/Resources/app/'
         for folder in ['src', 'ui', 'assets']:
             add_tree(z, ROOT / folder, app_dir + folder + '/')

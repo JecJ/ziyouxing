@@ -39,7 +39,7 @@ function updateTray(){
   tray.setContextMenu(Menu.buildFromTemplate(trayMenu(state,runtime,{busy:mutating,show:()=>{win.show();win.focus();},run:a=>void trayAction(a),setting:p=>void trayAction('settings',p),quit:()=>{quitting=true;app.quit();}}).map(item=>({...item,...(item.label?{label:translate(item.label,state.settings.language)}:{})}))));
 }
 async function save(){if(!safeStorage.isEncryptionAvailable())throw Error('系统凭据加密不可用，请先解锁 macOS 登录钥匙串');const encoded=safeStorage.encryptString(JSON.stringify(state));const temp=storeFile+'.tmp';await fs.writeFile(temp,encoded);await fs.rename(temp,storeFile);}
-async function load(){try{const raw=await fs.readFile(storeFile);const stored=JSON.parse(safeStorage.decryptString(raw));return {...defaults(),...stored,settings:{...defaults().settings,...stored.settings}};}catch(e){if(e.code==='ENOENT')return defaults();throw Error('本地资料无法解密，请保留资料文件并检查 Windows 用户账户。');}}
+async function load(){try{const raw=await fs.readFile(storeFile);const stored=JSON.parse(safeStorage.decryptString(raw));return {...defaults(),...stored,settings:{...defaults().settings,...stored.settings}};}catch(e){if(e.code==='ENOENT')return defaults();throw Error('本地资料无法解密，请保留资料文件并检查 macOS 登录钥匙串是否已解锁。');}}
 async function disconnectBeforeEdit(){if(runtime.busy)throw Error('连接正在切换，请稍候');if(runtime.status==='connected')await runtime.stop();}
 function applyTheme(){nativeTheme.themeSource=state.settings.theme;win?.setBackgroundColor(nativeTheme.shouldUseDarkColors?'#10131b':'#f6f8fc');}
 const {subscriptionText}=require('./subscription-fetch.cjs');
@@ -144,7 +144,7 @@ else {
       if(await win.webContents.executeJavaScript(`document.body.innerText.includes('工作空间')`))throw Error('多余导航标题仍存在');
       const originalTun=state.settings.tun;
       tray=new Tray(trayImage('tray-off.ico'));
-      for(const [status,tun] of [['stopped',false],['connected',false],['connected',true]]){runtime.status=status;state.settings.tun=tun;const info=trayStatus(state,runtime);if(nativeImage.createFromPath(path.resolve(__dirname,'../assets',info.icon)).isEmpty())throw Error('托盘图标无法载入');updateTray();}
+      for(const [status,tun] of [['stopped',false],['connected',false],['connected',true]]){runtime.status=status;state.settings.tun=tun;const info=trayStatus(state,runtime);if(trayImage(info.icon).isEmpty())throw Error('托盘图标无法载入');updateTray();}
       runtime.status='stopped';state.settings.tun=originalTun;tray.destroy();tray=null;
       await fs.writeFile(path.join(out,'modal-toast.png'),(await win.webContents.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());
       const report=await win.webContents.executeJavaScript("({title:document.title, errors:window.__errors||[], theme:document.documentElement.dataset.theme, text:document.body.innerText.slice(0,300)})");report.checks=checks;report.layering=layering;await fs.writeFile(path.join(out,'ui-report.json'),JSON.stringify(report,null,2));quitting=true;app.quit();return;
