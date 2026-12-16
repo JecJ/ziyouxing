@@ -1,8 +1,8 @@
 # 自由行 · 蓝光版
 
-Windows / Android 双内核网络客户端。安装包、源码和使用说明：[Windows 0.1.9 发布](https://github.com/JecJ/ziyouxing/releases/tag/v0.1.9) / [Android 0.1.8 发布](https://github.com/JecJ/ziyouxing/releases/tag/v0.1.8)。
+[下载安装包](https://github.com/JecJ/ziyouxing/releases/tag/build-20261216.1) · Windows / Android 原版与蓝光版 · macOS 测试版（Apple 芯片和 Intel）
 
-[自由行原版 macOS 1.1.2-mac.1 测试版下载](https://github.com/JecJ/ziyouxing/releases/tag/v1.1.2-mac.1) · [源码及构建说明](macOS/README.md)
+[macOS 安装与构建说明](macOS/README.md)
 
 ## Windows 0.1.9：收拢到自己的任务栏图标
 
