@@ -1,6 +1,6 @@
 # 自由行 macOS 测试版
 
-基于原版 1.1.1，适用于 macOS 13 及以上。请查看[安装说明](MAC_README.txt)和[测试版下载](https://github.com/JecJ/ziyouxing/releases/tag/build-20261216.1)。尚未完成 Mac 实机测试，未做 Apple 公证，暂不支持 TUN。
+基于原版 1.1.1，适用于 macOS 13 及以上。请查看[安装说明](MAC_README.txt)和[测试版下载](https://github.com/JecJ/ziyouxing/releases/tag/build-20261216.2)。尚未完成 Mac 实机测试，未做 Apple 公证，暂不支持 TUN。
 
 ## 在 Windows 上重建两个架构的 ZIP
 

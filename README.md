@@ -1,6 +1,6 @@
 # 自由行 · 蓝光版
 
-[下载安装包](https://github.com/JecJ/ziyouxing/releases/tag/build-20261216.1) · Windows / Android 原版与蓝光版 · macOS 测试版（Apple 芯片和 Intel）
+[下载安装包](https://github.com/JecJ/ziyouxing/releases/tag/build-20261216.2) · Windows / Android 原版与蓝光版 · macOS 测试版（Apple 芯片和 Intel）
 
 [macOS 安装与构建说明](macOS/README.md)
 

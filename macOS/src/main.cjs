@@ -109,7 +109,12 @@ else {
     powerMonitor.on('resume',()=>{if(runtime?.status==='connected'){runtime.failures=0;setTimeout(()=>void runtime.checkHealth(),3000);}});
 
     const userDir=app.getPath('userData');await fs.mkdir(userDir,{recursive:true});storeFile=path.join(userDir,'profiles.encrypted');
-    state=await load();if(platform.isMac)state.settings.tun=false;runtime=new Runtime(app.isPackaged?path.join(process.resourcesPath,'cores'):path.resolve(__dirname,'../resources'),userDir,emit);await runtime.recover();
+    state=await load();if(platform.isMac)state.settings.tun=false;
+    // Electron's stock Mac executable may report development mode inside a packaged app.
+    const bundledCores=path.join(process.resourcesPath,'cores');
+    const useBundle=app.isPackaged || (platform.isMac && path.resolve(__dirname,'../..')===path.resolve(process.resourcesPath));
+    runtime=new Runtime(useBundle?bundledCores:path.resolve(__dirname,'../resources'),userDir,emit);
+    await runtime.recover();
     win=new BrowserWindow({show:shouldShow(state,smoke),width:1240,height:850,minWidth:1000,minHeight:700,title:'自由行',icon:path.resolve(__dirname,'../assets/icon.png'),backgroundColor:'#f6f8fc',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
     win.setMenuBarVisibility(false);
     win.webContents.session.setPermissionRequestHandler((contents,permission,callback,details)=>{callback(contents===win.webContents&&permission==='media'&&Array.isArray(details.mediaTypes)&&details.mediaTypes.includes('video')&&!details.mediaTypes.includes('audio'));});
@@ -152,7 +157,10 @@ else {
     tray=new Tray(trayImage('tray-off.ico'));updateTray();tray.on('double-click',()=>win.show());
     win.on('close',e=>{if(!quitting&&state.settings.closeToTray){e.preventDefault();win.hide();}});
     const watcher=spawn(process.execPath,[path.join(__dirname,'watchdog.cjs'),String(process.pid),runtime.backup,runtime.proxyScript(),runtime.childrenFile,runtime.dir],{detached:true,windowsHide:true,stdio:'ignore',env:{...process.env,ELECTRON_RUN_AS_NODE:'1'}});watcher.unref();
-    if(shouldResume(state)){runtime.log('正在恢复上次连接');try{await runtime.start(state);}catch(e){runtime.log('自动恢复连接失败，请检查节点或管理员权限');emit();}}
+    if(process.argv.includes('--check-selected-node')){
+      win.show()
+      require('./node-ui-check.cjs')(win,{packaged:app.isPackaged,useBundle}).catch(()=>fs.writeFile(path.join(userDir,'node-check.json'),JSON.stringify({error:'UI unavailable'})))
+    } else if(shouldResume(state)){runtime.log('正在恢复上次连接');try{await runtime.start(state);}catch(e){runtime.log('自动恢复连接失败，请检查节点或管理员权限');emit();}}
   }).catch(async e=>{if(smoke){await fs.mkdir(smokeOut,{recursive:true});await fs.writeFile(path.join(smokeOut,'ui-error.txt'),String(e.stack));app.exit(1);return;}dialog.showErrorBox('自由行无法启动',String(e.message));app.exit(1);});
   app.on('before-quit',e=>{quitting=true;if(runtime&&!runtime.finished){e.preventDefault();if(runtime.busy||nodeTester?.busy||mutating){setTimeout(()=>app.quit(),300);return;}runtime.finished=true;state.resumeConnection=rememberConnection(runtime);save().then(()=>runtime.stop()).then(()=>app.quit()).catch(()=>{runtime.finished=false;dialog.showErrorBox('请勿直接退出','恢复系统代理失败，请检查权限后重试。');quitting=false;win?.show();});}});
   app.on('window-all-closed',()=>{if(!state?.settings.closeToTray||quitting)app.quit();});
