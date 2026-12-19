@@ -1,6 +1,6 @@
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
-$jdk=Get-ChildItem -LiteralPath 'C:\Program Files\Microsoft' -Directory | Where-Object Name -Like 'jdk-17*' | Select-Object -First 1
+$jdk=if($env:JAVA_HOME -and (Test-Path "$env:JAVA_HOME/bin/javac.exe")){Get-Item -LiteralPath $env:JAVA_HOME}else{Get-ChildItem -LiteralPath 'C:\Program Files\Microsoft' -Directory | Where-Object Name -Like 'jdk-17*' | Select-Object -First 1}
 $bin=Join-Path $jdk.FullName 'bin'
 New-Item -ItemType Directory -Path out\test-classes,out\test-config -Force | Out-Null
 $cp='downloads\json-test.jar;downloads\snakeyaml.jar'

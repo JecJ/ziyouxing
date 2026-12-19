@@ -73,7 +73,7 @@
   const nodeOptions = (id) => `<option value="">\u9ED8\u8BA4\u8282\u70B9</option>` + state.nodes.map((n) => `<option value="${n.id}"${id === n.id ? " selected" : ""}>${esc(n.name)}</option>`).join("");
   const bytes = (n) => n < 1024 ? Math.round(n) + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : n < 1073741824 ? (n / 1048576).toFixed(1) + " MB" : (n / 1073741824).toFixed(2) + " GB";
   function empty(symbol, title2, text, actions2) {
-    return `<div class="empty">${symbol ? `<div class="empty-icon">${symbol}</div>` : ''}<h2>${title2}</h2><p>${text}</p><div class="buttons">${actions2}</div></div>`;
+    return `<div class="empty">${symbol ? `<div class="empty-icon">${symbol}</div>` : ""}<h2>${title2}</h2><p>${text}</p><div class="buttons">${actions2}</div></div>`;
   }
   function title(name, text) {
     return `<div class="page-title"><div><h1>${name}</h1><div class="muted">${text}</div></div></div>`;
@@ -405,7 +405,7 @@
     suppressedNode = card.dataset.nodeId;
     suppressUntil = Date.now() + 1e3;
     const id = card.dataset.nodeId;
-    modal("\u8282\u70B9\u64CD\u4F5C", `<p class="muted">${esc(nodeName(id))}</p><div class="node-context-options">${button("geMove", "\u7F16\u8F91\u5206\u7EC4", "", id)}${button("geEdit", "\u7F16\u8F91\u8282\u70B9", "", id)}${button("shareNode", "\u5206\u4EAB\u8282\u70B9", "", id)}${button("deleteNode", "\u5220\u9664\u8282\u70B9", "danger", id)}</div>`);
+    modal("\u8282\u70B9\u64CD\u4F5C", `<p class="muted">${esc(nodeName(id))}</p><div class="node-context-options">${button("geMove", "\u7F16\u8F91\u5206\u7EC4", "", id)}${button("geRename", "\u91CD\u547D\u540D", "", id)}${button("geEdit", "\u7F16\u8F91\u8282\u70B9", "", id)}${button("shareNode", "\u5206\u4EAB\u8282\u70B9", "", id)}${button("deleteNode", "\u5220\u9664\u8282\u70B9", "danger", id)}</div>`);
   }
   function shareOptions(id) {
     hideNodeDelete();
@@ -588,7 +588,7 @@
     state = await call("state");
     render();
   } });
-  ZyxGroupEditor.init({ state: () => state, call, modal, notice, refresh: async () => {
+  ZyxGroupEditor.init({ close, state: () => state, call, modal, notice, refresh: async () => {
     state = await call("state");
     render();
   } });

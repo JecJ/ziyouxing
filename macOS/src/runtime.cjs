@@ -9,7 +9,7 @@ const {exitInfo}=require('./exit-info.cjs');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function freePort(){return new Promise((resolve,reject)=>{const s=net.createServer();s.on('error',reject);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p));});});}
 class Runtime {
-  constructor(resourceDir,userDir,onChange){this.resourceDir=resourceDir;this.dir=path.join(userDir,'runtime');this.backup=path.join(userDir,'proxy-backup.json');this.childrenFile=path.join(userDir,'children.json');this.onChange=onChange;this.children=[];this.logs=[];this.status='stopped';this.overrides={};this.mapping={};this.lastError='';this.transfer={up:0,down:0,uploadTotal:0,downloadTotal:0};this.busy=false;this.exitGeneration=0;this.exitInfo=null;}
+  constructor(resourceDir,userDir,onChange){this.resourceDir=resourceDir;this.dir=path.join(userDir,'runtime');this.backup=path.join(userDir,'proxy-backup.json');this.childrenFile=path.join(userDir,'children-'+process.pid+'.json');this.onChange=onChange;this.children=[];this.logs=[];this.status='stopped';this.overrides={};this.mapping={};this.lastError='';this.transfer={up:0,down:0,uploadTotal:0,downloadTotal:0};this.busy=false;this.exitGeneration=0;this.exitInfo=null;}
   log(message){this.logs.push({time:Date.now(),message});this.logs=this.logs.slice(-150);this.onChange?.();}
   proxyScript(){return path.join(__dirname.replace('app.asar','app.asar.unpacked'),'windows-proxy.ps1');}
   async ps(action,extra=[]){return exec('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',this.proxyScript(),'-Action',action,...extra],{windowsHide:true,timeout:15000,encoding:'utf8'});}
@@ -30,20 +30,48 @@ class Runtime {
     c.on('error',()=>this.log(path.basename(file)+' 无法启动'));
     // Core logs can contain private destinations and credentials; do not forward raw logs to the UI.
     c.stdout.resume();c.stderr.resume();
-    c.on('exit',(code)=>{if(this.status==='connected'&&!this.busy){this.lastError=path.basename(file)+' 意外退出 ('+code+')';this.log(this.lastError);void this.stop();}});
+    c.on('exit',(code,signal)=>{
+      if(!this.children.includes(c))return;
+      this.log(path.basename(file)+' 意外退出 ('+(signal??code)+')');
+      if(this.status==='connected'&&!this.busy)void this.restartCore();
+    });
     this.children.push(c);return c;
+  }
+  async waitListener(port,child){
+    for(let i=0;i<80;i++){
+      if(!child.pid||child.exitCode!=null||child.signalCode!=null)throw Error('内核提前退出，请检查端口和配置');
+      const ready=await new Promise(resolve=>{
+        const client=net.connect(port,'127.0.0.1');
+        const finish=ok=>{client.destroy();resolve(ok);};
+        client.setTimeout(250,()=>finish(false));
+        client.once('error',()=>finish(false));
+        client.once('connect',()=>finish(true));
+      });
+      if(ready)return;
+      await sleep(100);
+    }
+    throw Error('本地代理端口启动超时');
   }
   async launch(state){
     const corePaths=platform.corePaths(this.resourceDir);
     const config=buildConfig(state,{resourceDir:this.resourceDir,runtimeDir:this.dir,token:this.token,ports:this.ports,corePaths,overrides:this.overrides});
     const files=await this.validate(config);this.mapping=config.mapping;
-    if(config.xray){this.child(corePaths.xray,['run','-c',files.xfile]);await sleep(250);}
-    this.child(corePaths.mihomo,['-d',this.dir,'-f',files.mfile]);await fs.writeFile(this.childrenFile,JSON.stringify(this.children.map(c=>c.pid).filter(Boolean)));
+    if(config.xray){
+      const child=this.child(corePaths.xray,['run','-c',files.xfile]);
+      await fs.writeFile(this.childrenFile,JSON.stringify([child.pid].filter(Boolean)));
+      await this.waitListener(config.xray.inbounds.at(-1).port,child);
+    }
+    const primary=this.child(corePaths.mihomo,['-d',this.dir,'-f',files.mfile]);await fs.writeFile(this.childrenFile,JSON.stringify(this.children.map(c=>c.pid).filter(Boolean)));
+    await this.waitListener(this.ports.mixed,primary);
+    if(this.ports.geo)await this.waitListener(this.ports.geo,primary);
     for(let i=0;i<40;i++){try{await this.api('/version');return;}catch{}if(this.children.some(c=>c.exitCode!==null))throw Error('内核启动失败，请检查节点配置或端口占用');await sleep(150);}
     throw Error('内核启动超时');
   }
-  async probe(id){if(!this.mapping[id]?.tag)throw Error('节点未加载');const result=await probeTargets(this,id,['https://www.gstatic.com/generate_204','https://cp.cloudflare.com/generate_204']);return result.delay;}
-  async killCores(){const children=this.children.splice(0);for(const c of children){if(c.exitCode===null){c.kill();await Promise.race([new Promise(r=>c.once('exit',r)),sleep(2500)]);if(c.exitCode===null){try{if(platform.isMac){c.kill('SIGKILL');}else await exec('taskkill.exe',['/PID',String(c.pid),'/T','/F'],{windowsHide:true,timeout:5000});}catch{}}}}await fs.writeFile(this.childrenFile,'[]');}
+  async probe(id){
+    if(!this.mapping[id]?.tag)throw Error('节点未加载');
+    return (await probeTargets(this,id,['https://www.gstatic.com/generate_204','https://cp.cloudflare.com/generate_204'])).delay;
+  }
+  async killCores(){const children=this.children.splice(0);for(const c of children){if(c.exitCode===null&&c.signalCode==null){c.kill();await Promise.race([new Promise(r=>c.once('exit',r)),sleep(2500)]);if(c.exitCode===null&&c.signalCode==null){try{if(platform.isMac){c.kill('SIGKILL');}else await exec('taskkill.exe',['/PID',String(c.pid),'/T','/F'],{windowsHide:true,timeout:5000});}catch{}}}}await fs.writeFile(this.childrenFile,'[]');}
   async reloadMode(state){
     if(this.busy)throw Error('正在处理连接，请稍候');
     if(this.status!=='connected')return;
@@ -59,7 +87,7 @@ class Runtime {
   }
   async checkLocalPort(port){await new Promise((resolve,reject)=>{const s=net.createServer();s.once('error',()=>reject(Error('本地代理端口 '+port+' 已被占用或无法使用')));s.listen(port,'127.0.0.1',()=>s.close(resolve));});}
   async start(state){
-    if(this.busy)throw Error('正在处理连接，请稍候');this.busy=true;this.lastError='';this.status='starting';this.onChange?.();this.state=structuredClone(state);this.overrides={};
+    if(this.busy)throw Error('正在处理连接，请稍候');this.busy=true;this.restartTimes=[];this.lastError='';this.status='starting';this.onChange?.();this.state=structuredClone(state);this.overrides={};
     try{
       if(platform.isMac&&state.settings.tun)throw Error('macOS 测试版暂不支持 TUN，请使用系统代理');
       if(state.settings.tun){const result=await exec('powershell.exe',['-NoProfile','-Command','[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)'],{windowsHide:true,timeout:10000});if(result.stdout.trim()!=='True')throw Error('TUN 需要管理员权限，请以管理员身份重启自由行。');}
@@ -82,13 +110,48 @@ class Runtime {
   }
   cleanError(e){if(e.message?.includes('Command failed'))return '内核配置校验失败。请检查节点协议和参数；当前连接未启用。';return String(e.message||e).replace(/(?:vless|vmess|trojan|ss):\/\/\S+/g,'[节点]').slice(0,250);}
   async refreshExitInfo(){const generation=++this.exitGeneration;this.exitInfo={pending:true};this.onChange?.();try{const result=await exitInfo(this.ports.geo);if(generation===this.exitGeneration&&this.status==='connected')this.exitInfo=result;}catch{if(generation===this.exitGeneration&&this.status==='connected')this.exitInfo={error:true};}if(generation===this.exitGeneration)this.onChange?.();}
-  async poll(){if(this.status!=='connected'||this.busy)return;try{const c=await this.api('/connections');const now=Date.now(),elapsed=this.lastPoll?(now-this.lastPoll)/1000:2;this.transfer={up:Math.max(0,(c.uploadTotal-this.transfer.uploadTotal)/elapsed),down:Math.max(0,(c.downloadTotal-this.transfer.downloadTotal)/elapsed),uploadTotal:c.uploadTotal,downloadTotal:c.downloadTotal};this.lastPoll=now;this.onChange?.();}catch{}}
+  async poll(){if(this.status!=='connected'||this.busy)return;
+    if(this.children.some(c=>c.exitCode!=null||c.signalCode!=null))return this.restartCore();
+    try{const c=await this.api('/connections');const now=Date.now(),elapsed=this.lastPoll?(now-this.lastPoll)/1000:2;this.transfer={up:Math.max(0,(c.uploadTotal-this.transfer.uploadTotal)/elapsed),down:Math.max(0,(c.downloadTotal-this.transfer.downloadTotal)/elapsed),uploadTotal:c.uploadTotal,downloadTotal:c.downloadTotal};this.lastPoll=now;this.onChange?.();}catch{}}
+  async restartCore(){
+    if(this.busy||this.status!=='connected')return;
+    this.busy=true;
+    this.restartTimes=(this.restartTimes||[]).filter(t=>Date.now()-t<60000);
+    try{
+      while(this.restartTimes.length<3){
+        this.restartTimes.push(Date.now());
+        this.log('内核退出，正在恢复原连接 · '+this.restartTimes.length+'/3');
+        try{
+          await this.killCores();
+          await this.launch(this.state);
+          if(this.children.some(c=>c.exitCode!=null||c.signalCode!=null))throw Error('内核已停止');
+          this.failures=0;this.lastPoll=0;
+          this.log('内核已重新启动，保留原代理设置');
+          void this.refreshExitInfo();
+          return;
+        }catch{await sleep(500*this.restartTimes.length);}
+      }
+      this.lastError='内核反复退出，已停止自动重试';
+      this.log(this.lastError);
+      try{await this.cleanup();}catch{this.log('清理未完成，请检查系统代理设置');}
+      this.status='stopped';
+    }finally{this.busy=false;this.onChange?.();}
+  }
   async checkHealth(){
-    if(this.busy||this.status!=='connected'||this.healthChecking)return;
+    if(this.busy||this.status!=='connected'||this.healthChecking||this.state.settings?.mode==='direct')return;
+    const session=this.state;
     this.healthChecking=true;
-    try{this.delay=await this.probe(this.state.selected);if(this.failures)this.log('连接探测已恢复');this.failures=0;}
-    catch{this.failures++;if(this.failures===1||this.failures%5===0)this.log('测试地址暂未响应，保留当前连接并继续复查');}
-    finally{this.healthChecking=false;this.onChange?.();}
+    try{
+      const delay=await this.probe(session.selected);
+      if(this.state!==session||this.status!=='connected'||this.busy)return;
+      this.delay=delay;
+      if(this.failures)this.log('连接探测已恢复');
+      this.failures=0;
+    }catch{
+      if(this.state!==session||this.status!=='connected'||this.busy)return;
+      this.failures++;
+      if(this.failures===1||this.failures%5===0)this.log('测试地址暂未响应，保留当前连接并继续复查');
+    }finally{this.healthChecking=false;this.onChange?.();}
   }
   async cleanup(){this.exitGeneration++;this.exitInfo=null;clearInterval(this.timer);clearInterval(this.health);await this.recover();await this.killCores();this.transfer={up:0,down:0,uploadTotal:0,downloadTotal:0};this.lastPoll=0;this.retried=false;for(const f of ['mihomo.yaml','xray.json'])await fs.rm(path.join(this.dir,f),{force:true});}
   async stop(){if(this.busy)throw Error('正在处理连接，请稍候');this.busy=true;try{await this.cleanup();this.status='stopped';this.log('已断开连接');}finally{this.busy=false;this.onChange?.();}}

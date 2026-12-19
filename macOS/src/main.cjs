@@ -55,17 +55,27 @@ const actions={
   async saveGroup(p){const id=saveGroup(state,p);await save();return {id};},
   async deleteGroup(p){deleteGroup(state,p.id);await save();},
   async moveNodeGroup(p){validGroup(state,p.groupId);const n=state.nodes.find(n=>n.id===p.id);if(!n)throw Error('节点不存在');n.groupId=p.groupId;await save();},
+  async renameNode(p){
+    const i=state.nodes.findIndex(n=>n.id===p.id);
+    if(i<0)throw Error('节点不存在');
+    const name=typeof p.name==='string'?p.name.trim():'';
+    if(!name||name.length>100||/[\x00-\x1f\x7f-\x9f]/.test(name))throw Error('请输入 1 至 100 个字符的节点名称');
+    const old=state.nodes[i], next={...old,name};
+    if(old.subscriptionId)next.subscriptionName=old.subscriptionName??old.name;
+    state.nodes[i]=next;
+    try{await save();}catch(error){state.nodes[i]=old;throw error;}
+  },
   nodeEditData(p){return nodeEditData(state.nodes.find(n=>n.id===p.id));},
   async saveNode(p){const i=state.nodes.findIndex(n=>n.id===p.id);const next=editedNode(state.nodes[i],p);validateBridge(state.nodes.map(n=>n.id===next.id?next:n),next.id,next.bridgeNodeId);const reconnect=runtime.status==='connected';await disconnectBeforeEdit();state.nodes[i]=next;await save();if(reconnect)await runtime.start(state);},
   async groupExpansion(p){setExpansion(state,p.ids);await save();},
   async addSubscription(p){const url=String(p.url||''),response=await subscriptionText(url),manual=String(p.name||'').trim();const name=(manual||response.name).slice(0,80);const parsed=parseProfile(response.text,name);await disconnectBeforeEdit();const id=randomUUID();state.subscriptions.push({id,name,url,autoName:!manual,updatedAt:Date.now()});state.nodes.push(...parsed.nodes.map(n=>({...n,subscriptionId:id})));state.selected ||=parsed.nodes[0].id;await save();return {count:parsed.nodes.length,warnings:parsed.warnings};},
   async updateSubscription(p){const s=state.subscriptions.find(s=>s.id===p.id);if(!s)throw Error('订阅不存在');const response=await subscriptionText(s.url);const name=s.autoName===true&&response.recognized?response.name:s.name;const parsed=parseProfile(response.text,name);await disconnectBeforeEdit();
-    const old=state.nodes.filter(n=>n.subscriptionId===s.id),selection=old.find(n=>n.id===state.selected)?.name;
-    const used=new Set();for(const n of parsed.nodes){const prev=old.find(o=>o.name===n.name&&!used.has(o.id));if(prev){used.add(prev.id);n.id=prev.id;n.preference=prev.preference;if(Object.hasOwn(prev,'groupId'))n.groupId=prev.groupId;if(prev.bridgeNodeId)n.bridgeNodeId=prev.bridgeNodeId;}n.subscriptionId=s.id;}
+    const old=state.nodes.filter(n=>n.subscriptionId===s.id),selection=old.find(n=>n.id===state.selected)?.id;
+    const used=new Set();for(const n of parsed.nodes){const prev=old.find(o=>(o.subscriptionName??o.name)===n.name&&!used.has(o.id));if(prev){used.add(prev.id);if(prev.subscriptionName){n.subscriptionName=n.name;n.name=prev.name;}n.id=prev.id;n.preference=prev.preference;if(Object.hasOwn(prev,'groupId'))n.groupId=prev.groupId;if(prev.bridgeNodeId)n.bridgeNodeId=prev.bridgeNodeId;}n.subscriptionId=s.id;}
     const removed=new Set(old.filter(o=>!parsed.nodes.some(n=>n.id===o.id)).map(o=>o.id));
     checkBridgeReferences(state.nodes,removed);
     if(state.apps.some(a=>removed.has(a.nodeId)))throw Error('更新会移除应用指定的节点，请先修改应用规则。');
-    state.nodes=state.nodes.filter(n=>n.subscriptionId!==s.id).concat(parsed.nodes);if(selection)state.selected=parsed.nodes.find(n=>n.name===selection)?.id||parsed.nodes[0].id;s.name=name;s.updatedAt=Date.now();await save();return {count:parsed.nodes.length,warnings:parsed.warnings};},
+    state.nodes=state.nodes.filter(n=>n.subscriptionId!==s.id).concat(parsed.nodes);if(selection)state.selected=parsed.nodes.find(n=>n.id===selection)?.id||parsed.nodes[0].id;s.name=name;s.updatedAt=Date.now();await save();return {count:parsed.nodes.length,warnings:parsed.warnings};},
   async deleteSubscription(p){const ids=state.nodes.filter(n=>n.subscriptionId===p.id).map(n=>n.id);checkBridgeReferences(state.nodes,ids);if(state.apps.some(a=>ids.includes(a.nodeId)))throw Error('请先解除应用对该订阅节点的指定');await disconnectBeforeEdit();state.nodes=state.nodes.filter(n=>n.subscriptionId!==p.id);state.subscriptions=state.subscriptions.filter(s=>s.id!==p.id);if(ids.includes(state.selected))state.selected=state.nodes[0]?.id||null;await save();},
   async selectNode(p){if(!state.nodes.some(n=>n.id===p.id))throw Error('节点不存在');await disconnectBeforeEdit();state.selected=p.id;await save();},
   async nodePreference(p){const n=state.nodes.find(n=>n.id===p.id);if(!n||!['auto','mihomo','xray'].includes(p.preference))throw Error('设置无效');if(p.preference==='mihomo'&&!n.mihomo)throw Error('该节点仅支持 Xray');if(p.preference==='xray'&&!canXray(n))throw Error('该节点不能转换到 Xray');await disconnectBeforeEdit();n.preference=p.preference;await save();},

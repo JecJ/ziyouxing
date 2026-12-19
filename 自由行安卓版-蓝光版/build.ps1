@@ -1,7 +1,7 @@
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
 Set-Location -LiteralPath $root
-$jdk=Get-ChildItem -LiteralPath 'C:\Program Files\Microsoft' -Directory | Where-Object Name -Like 'jdk-17*' | Select-Object -First 1
+$jdk=if($env:JAVA_HOME -and (Test-Path "$env:JAVA_HOME/bin/javac.exe")){Get-Item -LiteralPath $env:JAVA_HOME}else{Get-ChildItem -LiteralPath 'C:\Program Files\Microsoft' -Directory | Where-Object Name -Like 'jdk-17*' | Select-Object -First 1}
 if(-not $jdk){throw '需要 JDK 17'}
 $env:JAVA_HOME=$jdk.FullName
 $javaBin=Join-Path $jdk.FullName 'bin'
@@ -42,11 +42,11 @@ foreach($variant in @('arm64-v8a','universal')){
   Check 'APK assembly'
   & "$sdk\zipalign.exe" -f -P 16 4 out\unsigned.apk out\aligned.apk
   Check 'zipalign'
-  $target="dist\Ziyouxing-Blueglass-Android-0.1.8-$variant.apk"
+  $target="dist\Ziyouxing-Blueglass-Android-0.1.9-$variant.apk"
   & "$sdk\apksigner.bat" sign --ks $key --ks-key-alias ziyouxing --ks-pass env:ZYX_KEY_PASSWORD --out $target out\aligned.apk
   Check 'sign'
   & "$sdk\apksigner.bat" verify --verbose $target
   Check 'signature verify'
 }
 Remove-Item Env:ZYX_KEY_PASSWORD
-Get-FileHash -LiteralPath dist\Ziyouxing-Blueglass-Android-0.1.8-arm64-v8a.apk,dist\Ziyouxing-Blueglass-Android-0.1.8-universal.apk | ForEach-Object {$_.Hash.ToLower()+'  '+[IO.Path]::GetFileName($_.Path)} | Set-Content -LiteralPath dist\SHA256SUMS.txt -Encoding UTF8
+Get-FileHash -LiteralPath dist\Ziyouxing-Blueglass-Android-0.1.9-arm64-v8a.apk,dist\Ziyouxing-Blueglass-Android-0.1.9-universal.apk | ForEach-Object {$_.Hash.ToLower()+'  '+[IO.Path]::GetFileName($_.Path)} | Set-Content -LiteralPath dist\SHA256SUMS.txt -Encoding UTF8

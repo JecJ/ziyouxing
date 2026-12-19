@@ -22,7 +22,7 @@ public final class TunnelService extends VpnService {
   private static final ArrayDeque<String> logs=new ArrayDeque<>();
   private final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
   private CoreController core;private Process mihomo;private ParcelFileDescriptor tun;
-  private volatile boolean desired=false;private JSONObject live;private Configuration.Built built;private Map<String,String> overrides=new HashMap<>();private int healthTick=0,failures=0;private boolean retried=false;
+  private volatile boolean desired=false;private JSONObject live;private Configuration.Built built;private Map<String,String> overrides=new HashMap<>();private int healthTick=0,failures=0;private long lastRecovery=-60000L;
   public static synchronized JSONObject status()throws JSONException{return obj("exitInfo",exitInfo==null?JSONObject.NULL:exitInfo,"status",phase,"engine",engine,"error",error,"delay",delay,"up",up,"down",down,"upload",upload,"download",download,"logs",new JSONArray(logs));}
   private void update(String message){synchronized(TunnelService.class){if(message!=null&&!message.isEmpty()){logs.addLast(message);while(logs.size()>30)logs.removeFirst();}}sendBroadcast(new Intent(CHANGED).setPackage(getPackageName()));if(!phase.equals("stopped"))notifyState();}
   private String localText(String zh,String tw,String en){try{String lang=Store.get(this).getJSONObject("settings").optString("language","zh-CN");return lang.equals("en")?en:lang.equals("zh-TW")?tw:zh;}catch(Exception ignored){return zh;}}
@@ -39,7 +39,7 @@ public final class TunnelService extends VpnService {
     String action=intent!=null?intent.getAction():STOP;
     if(STOP.equals(action)){desired=false;if(!phase.equals("stopped")){phase="stopping";update(null);}worker.execute(()->{cleanup();phase="stopped";update("已断开 VPN");stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();});return START_NOT_STICKY;}
     if(phase.equals("starting")||phase.equals("switching")||phase.equals("stopping"))return START_NOT_STICKY;
-    desired=true;phase="starting";error="";retried=false;startForeground(1,notification());update(null);
+    desired=true;phase="starting";error="";lastRecovery=-60000L;startForeground(1,notification());update(null);
     worker.execute(()->{cleanup();overrides.clear();connect(true);});return START_NOT_STICKY;
   }
   private void assets()throws Exception{File dir=new File(getFilesDir(),"core");if(!dir.exists()&&!dir.mkdirs())throw new Exception("无法创建内核目录");for(String f:new String[]{"geoip.dat","geosite.dat"}){File dest=new File(dir,f);if(!dest.exists())try(InputStream in=getAssets().open(f);OutputStream out=new FileOutputStream(dest)){byte[] bytes=new byte[32768];for(int n;(n=in.read(bytes))>=0;)out.write(bytes,0,n);}}Libv2ray.initCoreEnv(dir.getAbsolutePath(),"");}
@@ -80,9 +80,34 @@ public final class TunnelService extends VpnService {
   }
   private void lookupExit(){final long generation=++exitGeneration;final int port=built.exitInfoPort;try{exitInfo=obj("pending",true);update(null);}catch(Exception ignored){}exitWorker.execute(()->{JSONObject result;try{result=ExitInfo.lookup(port);}catch(Exception e){try{result=obj("error",true);}catch(Exception ignored){return;}}if(generation==exitGeneration&&desired&&phase.equals("connected")){exitInfo=result;update(null);}});}
   private void tick(){if(!phase.equals("connected")||!desired||core==null)return;try{
+    if(!core.getIsRunning()||(mihomo!=null&&!mihomo.isAlive())){
+      long now=android.os.SystemClock.elapsedRealtime();
+      if(now-lastRecovery<60000)throw new Exception("内核反复退出，已停止自动重试");
+      lastRecovery=now;
+      if(!desired)return;
+      phase="switching";update("内核退出，正在恢复 VPN");cleanup();
+      if(desired)connect(true);
+      return;
+    }
+    try{
+
     java.util.Set<String> chainedExits=NodeBridge.chainedExitTags(live.getJSONArray("nodes"));long u=0,d=0;String stats=core.queryAllOutboundTrafficStats();for(String entry:stats.split(";")){String[] v=entry.split(",");if(v.length==3&&!chainedExits.contains(v[0])){long amount=Long.parseLong(v[2]);if(v[1].equals("uplink"))u+=amount;else if(v[1].equals("downlink"))d+=amount;}}upload+=u;download+=d;up=u/3;down=d/3;update(null);
-    if(mihomo!=null&&!mihomo.isAlive())throw new Exception("Mihomo 意外退出");
-    if(++healthTick>=20){healthTick=0;if(live.getJSONObject("settings").optString("mode").equals("direct"))return;try{delay=core.measureDelay("https://www.gstatic.com/generate_204");failures=0;}catch(Exception e){if(++failures<2)return;JSONObject n=NodeBridge.transport(live);if(!retried&&n.optString("preference","auto").equals("auto")&&n.has("mihomo")&&Profiles.canXray(n)){retried=true;phase="switching";String old=built.engines.get(n.getString("id"));overrides.put(n.getString("id"),old.equals("mihomo")?"xray":"mihomo");cleanup();update("连续两次探测失败，尝试另一内核");connect(false);}else throw new Exception("连接持续不可达，VPN 已断开");}}
+    }catch(Exception ignored){up=down=0;}
+    if(++healthTick>=20){
+      healthTick=0;
+      if(live.getJSONObject("settings").optString("mode").equals("direct"))return;
+      for(String target:new String[]{"https://www.gstatic.com/generate_204","https://cp.cloudflare.com/generate_204"}){
+        if(!desired)return;
+        try{
+          long ms=core.measureDelay(target);
+          if(ms<0)continue;
+          delay=ms;
+          if(failures>0)update("连接探测已恢复");
+          failures=0;return;
+        }catch(Exception ignored){}
+      }
+      if(++failures==1||failures%5==0)update("探测暂未响应，保留 VPN 并继续复查");
+    }
   }catch(Throwable e){error=safeError(e);desired=false;cleanup();phase="stopped";update(error);stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}}
   private void cleanup(){exitGeneration++;exitInfo=null;if(core!=null){try{core.stopLoop();}catch(Exception ignored){}core=null;}if(tun!=null){try{tun.close();}catch(Exception ignored){}tun=null;}if(mihomo!=null){mihomo.destroy();try{if(!mihomo.waitFor(2,TimeUnit.SECONDS))mihomo.destroyForcibly();}catch(Exception ignored){}mihomo=null;}new File(getFilesDir(),"core/mihomo.json").delete();up=down=0;}
   static String safeError(Throwable e){String s=e.getMessage();if(s==null||s.contains("://")||s.contains("config error")||s.length()>180)return "连接失败，请检查节点参数、VPN 授权和网络。";return s;}
