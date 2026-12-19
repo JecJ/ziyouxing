@@ -1,8 +1,14 @@
 # 自由行 · 蓝光版
 
-[下载安装包](https://github.com/JecJ/ziyouxing/releases/tag/build-20261216.2) · Windows / Android 原版与蓝光版 · macOS 测试版（Apple 芯片和 Intel）
+[下载安装包](https://github.com/JecJ/ziyouxing/releases/tag/build-20261219.1) · Windows / Android 原版与蓝光版 · macOS 测试版（Apple 芯片和 Intel）
 
 [macOS 安装与构建说明](macOS/README.md)
+
+## 2026-12-19 全端更新
+
+Windows 原版 1.1.2、蓝光版 0.1.10，Android 原版 1.1.2、蓝光版 0.1.9，macOS 测试版 1.1.2-mac.3。
+
+桌面端在节点管理中选择「重命名」，Android 在节点的更多菜单中修改。改名时保持连接，订阅原名不变时刷新保留自定义名称。网络探测失败时保留连接，内核异常退出后尝试恢复，手动断开后不会自动重连。
 
 ## Windows 0.1.9：收拢到自己的任务栏图标
 
@@ -50,7 +56,7 @@ Windows 新增真实本地 TLS 代理验证，两次请求只建立一个 CONNEC
 
 ## 目录与版本
 
-`自由行-蓝光版/` 为 Windows 0.1.9；`自由行安卓版-蓝光版/` 为 Android 0.1.8，versionCode 10，沿用原签名。原稳定版目录和发布记录保留，蓝光版应用标识和资料独立。
+`自由行-蓝光版/` 为 Windows 0.1.10；`自由行安卓版-蓝光版/` 为 Android 0.1.9，沿用原签名。原稳定版目录和发布记录保留，蓝光版应用标识和资料独立。
 
 源码不含真实节点、订阅、签名私钥或用户资料。原创源码采用 GPL-3.0-or-later，第三方许可见对应说明。延迟方法参考：[v2rayN ConnectionHandler](https://github.com/2dust/v2rayN/blob/master/v2rayN/ServiceLib/Handler/ConnectionHandler.cs)。不同平台、内核、连接复用和网络环境会影响数值。
 
