@@ -1,6 +1,6 @@
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');const {execFileSync}=require('node:child_process');
 async function main(){const root=path.resolve(__dirname,'../resources');const components=[];
- for(const [name,version,file,repo] of [['mihomo','v1.19.34','mihomo.exe','MetaCubeX/mihomo'],['Xray-core','v26.11.9','xray.exe','XTLS/Xray-core']]){
+ for(const [name,version,file,repo] of [['mihomo','v1.19.35','mihomo.exe','MetaCubeX/mihomo'],['Xray-core','v26.11.9','xray.exe','XTLS/Xray-core']]){
   const source=`https://codeload.github.com/${repo}/zip/refs/tags/${version}`;components.push({name,version,binary:file,binarySha256:crypto.createHash('sha256').update(await fs.readFile(path.join(root,file))).digest('hex'),source,sourceSha256:crypto.createHash('sha256').update(await fs.readFile(path.join(root,'source',`${name}-${version}.zip`))).digest('hex')});
  }
  for(const filename of ['cn-domain.mrs','cn-ip.mrs'])components.push({name:filename,source:'https://github.com/MetaCubeX/meta-rules-dat',sha256:crypto.createHash('sha256').update(await fs.readFile(path.join(root,filename))).digest('hex')});

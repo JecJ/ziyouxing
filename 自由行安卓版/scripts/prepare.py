@@ -12,17 +12,17 @@ if desktop.exists():
     shutil.copy2(desktop/'assets/icon.png',root/'res/mipmap-xxxhdpi/ic_launcher.png')
     shutil.copy2(desktop/'assets/logo.svg',root/'assets/web/logo.svg')
     for file in ['mihomo.txt','Xray-core.txt']:shutil.copy2(desktop/'resources/licenses'/file,root/'assets/licenses'/file)
-    for file in ['mihomo-v1.19.34.zip','Xray-core-v26.11.9.zip']:shutil.copy2(desktop/'resources/source'/file,root/'assets/source'/file)
-shutil.copy2(root/'downloads/lib-source.zip',root/'assets/source/AndroidLibXrayLite-v26.12.2.zip')
+    for file in ['mihomo-v1.19.35.zip','Xray-core-v26.11.9.zip']:shutil.copy2(desktop/'resources/source'/file,root/'assets/source'/file)
+shutil.copy2(root/'downloads/lib-source.zip',root/'assets/source/AndroidLibXrayLite-v26.12.11.zip')
 shutil.copy2(root/'downloads/libv2ray-sources.jar',root/'assets/source/libv2ray-sources.jar')
-license_file=root/'tools/lib-source/AndroidLibXrayLite-26.12.2/LICENSE'
+license_file=root/'tools/lib-source/AndroidLibXrayLite-26.12.11/LICENSE'
 if license_file.exists():shutil.copy2(license_file,root/'assets/licenses/AndroidLibXrayLite.txt')
 if desktop.exists():shutil.copy2(desktop/'LICENSE',root/'LICENSE')
 with zipfile.ZipFile(root/'downloads/snakeyaml.jar') as jar:
     for name in jar.namelist():
         if name.upper().startswith('META-INF/') and ('LICENSE' in name.upper() or 'NOTICE' in name.upper()):
             (root/'assets/licenses'/('SnakeYAML-'+Path(name).name)).write_bytes(jar.read(name))
-manifest={'versions':{'Mihomo':'v1.19.34','AndroidLibXrayLite':'v26.12.2','Xray':'676eaf66f8f0','SnakeYAML':'2.4'},'files':{}}
+manifest={'versions':{'Mihomo':'v1.19.35','AndroidLibXrayLite':'v26.12.11','Xray':'676eaf66f8f0','SnakeYAML':'2.4'},'files':{}}
 for f in sorted((root/'native').rglob('*.so')):manifest['files'][str(f.relative_to(root))]=hashlib.sha256(f.read_bytes()).hexdigest()
 (root/'assets/core-manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
 print('Native libraries, routing assets and sources prepared')

@@ -58,7 +58,7 @@ def build(arch, source):
     app = prefix + '自由行.app/'
     out = DIST / f'Ziyouxing-{VERSION}-macOS-{arch}.zip'
     electron_file = CACHE / f'electron-v45.6.0-darwin-{arch}.zip'
-    m_name = 'mihomo-darwin-arm64-v1.19.34.gz' if arch == 'arm64' else 'mihomo-darwin-amd64-compatible-v1.19.34.gz'
+    m_name = 'mihomo-darwin-arm64-v1.19.35.gz' if arch == 'arm64' else 'mihomo-darwin-amd64-compatible-v1.19.35.gz'
     x_name = 'Xray-macos-arm64-v8a.zip' if arch == 'arm64' else 'Xray-macos-64.zip'
     m_binary = gzip.decompress((CACHE / m_name).read_bytes())
     with zipfile.ZipFile(CACHE / x_name) as x_zip:
@@ -80,7 +80,7 @@ def build(arch, source):
             z.writestr(item, runtime.read(original))
         info = plistlib.loads(runtime.read('Electron.app/Contents/Info.plist'))
         info.update(CFBundleName='自由行', CFBundleDisplayName='自由行', CFBundleIdentifier='app.ziyouxing.desktop.mac',
-                    CFBundleShortVersionString='1.1.2', CFBundleVersion='1.1.2', CFBundleIconFile='ziyouxing.icns',
+                    CFBundleShortVersionString='1.1.3', CFBundleVersion='1.1.3', CFBundleIconFile='ziyouxing.icns',
                     NSCameraUsageDescription='用于扫描节点或订阅二维码。', NSHighResolutionCapable=True)
         write(z, app + 'Contents/Info.plist', plistlib.dumps(info))
         write(z, app + 'Contents/Resources/ziyouxing.icns', (ROOT / 'assets/ziyouxing.icns').read_bytes())

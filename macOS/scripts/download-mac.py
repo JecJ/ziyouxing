@@ -33,7 +33,7 @@ if __name__ == '__main__':
     selected = []
     specs = [
         ('electron/electron', 'v45.6.0', ['electron-v45.6.0-darwin-arm64.zip', 'electron-v45.6.0-darwin-x64.zip']),
-        ('MetaCubeX/mihomo', 'v1.19.34', ['mihomo-darwin-arm64-v1.19.34.gz', 'mihomo-darwin-amd64-compatible-v1.19.34.gz']),
+        ('MetaCubeX/mihomo', 'v1.19.35', ['mihomo-darwin-arm64-v1.19.35.gz', 'mihomo-darwin-amd64-compatible-v1.19.35.gz']),
         ('XTLS/Xray-core', 'v26.11.9', ['Xray-macos-arm64-v8a.zip', 'Xray-macos-64.zip']),
     ]
     for repo, tag, names in specs:

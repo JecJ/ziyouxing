@@ -1,13 +1,13 @@
 {
-  "builtAt": "2026-12-02T09:54:22.914Z",
+  "builtAt": "2026-12-20T08:22:12.517925+00:00",
   "components": [
     {
       "name": "mihomo",
-      "version": "v1.19.34",
+      "version": "v1.19.35",
       "binary": "mihomo.exe",
-      "binarySha256": "5a0231811a80b27477ebdee15684b41946d01afbd2114534e9a4b256125ca147",
-      "source": "https://codeload.github.com/MetaCubeX/mihomo/zip/refs/tags/v1.19.34",
-      "sourceSha256": "ecc4755c1fcb1826e883fe670d41dc5a214d734ffbe8b44b96fa84283c4a94d4"
+      "binarySha256": "c9fd94ddd922bbf0151d046f3b3db4f4be02da9f8bfc32cf288acde0cd507f27",
+      "source": "https://codeload.github.com/MetaCubeX/mihomo/zip/refs/tags/v1.19.35",
+      "sourceSha256": "158224195fb642cfa4c048b10acbc783852e87e0f46cddf4ac9c9133997e5d2a"
     },
     {
       "name": "Xray-core",

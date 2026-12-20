@@ -1,6 +1,6 @@
 # 自由行 · 蓝光版
 
-[下载安装包](https://github.com/JecJ/ziyouxing/releases/tag/build-20261219.1) · Windows / Android 原版与蓝光版 · macOS 测试版（Apple 芯片和 Intel）
+[下载安装包](https://github.com/JecJ/ziyouxing/releases/tag/build-20261220.1) · Windows / Android 原版与蓝光版 · macOS 测试版（Apple 芯片和 Intel）
 
 [macOS 安装与构建说明](macOS/README.md)
 
@@ -56,13 +56,19 @@ Windows 新增真实本地 TLS 代理验证，两次请求只建立一个 CONNEC
 
 ## 目录与版本
 
-`自由行-蓝光版/` 为 Windows 0.1.10；`自由行安卓版-蓝光版/` 为 Android 0.1.9，沿用原签名。原稳定版目录和发布记录保留，蓝光版应用标识和资料独立。
+| 平台 | 原版 | 蓝光版 |
+| --- | --- | --- |
+| Windows x64 | 1.1.3 | 0.1.11 |
+| Android arm64 / universal | 1.1.3 | 0.1.10 |
+| macOS Apple 芯片 / Intel | 1.1.3-mac.4 测试版 | — |
+
+所有平台使用 [Mihomo 1.19.35](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.35) 和 [Xray-core 26.11.9](https://github.com/XTLS/Xray-core/releases/tag/v26.11.9)。Android 通过 [AndroidLibXrayLite 26.12.11](https://github.com/2dust/AndroidLibXrayLite/releases/tag/v26.12.11) 集成 Xray。蓝光版应用标识和资料独立。
 
 源码不含真实节点、订阅、签名私钥或用户资料。原创源码采用 GPL-3.0-or-later，第三方许可见对应说明。延迟方法参考：[v2rayN ConnectionHandler](https://github.com/2dust/v2rayN/blob/master/v2rayN/ServiceLib/Handler/ConnectionHandler.cs)。不同平台、内核、连接复用和网络环境会影响数值。
 
 ## Android 扫码修复已合并
 
-包含内部版本 5 的离线扫码、原生主后摄选择、授权后镜头确认及相机中断重试修复。真机验证记录与复现步骤保留在 Android test/qr-device/。历史修复发布：https://github.com/JecJ/ziyouxing/releases/tag/v0.1.0-android-hotfix.1 。本次内部版本为 10。
+包含内部版本 5 的离线扫码、原生主后摄选择、授权后镜头确认及相机中断重试修复。真机验证记录与复现步骤保留在 Android test/qr-device/。历史修复发布：https://github.com/JecJ/ziyouxing/releases/tag/v0.1.0-android-hotfix.1 。
 
 ## 交流与反馈
 
