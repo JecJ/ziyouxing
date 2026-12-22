@@ -1,8 +1,18 @@
 # 自由行 · 蓝光版
 
-[下载安装包](https://github.com/JecJ/ziyouxing/releases/tag/build-20261220.1) · Windows / Android 原版与蓝光版 · macOS 测试版（Apple 芯片和 Intel）
+**维护说明**　Windows 和 Android 后续仅更新蓝光版。原版保留现有版本，macOS 继续同步更新。
+
+[下载蓝光版和 macOS 版](https://github.com/JecJ/ziyouxing/releases/tag/build-20261222.1) · [原版最后版本](https://github.com/JecJ/ziyouxing/releases/tag/build-20261220.1)
 
 [macOS 安装与构建说明](macOS/README.md)
+
+## 2026-12-22 网站分流
+
+新增网站分流。打开「应用分流」中的「网站分流」，粘贴网址或输入域名，选择屏蔽、直连或走代理。Windows 和 macOS 也可从侧栏直接进入。
+
+规则适用于该域名及其子域名，可为某个子域名单独设置例外。只保存域名，忽略端口、路径和查询参数。
+
+规则只对自由行接管的流量生效。Android 设置为直连并绕过 VPN 的应用、macOS 未使用系统代理的应用不受影响。
 
 ## 2026-12-19 新增节点重命名
 
@@ -58,9 +68,9 @@ Windows 新增真实本地 TLS 代理验证，两次请求只建立一个 CONNEC
 
 | 平台 | 原版 | 蓝光版 |
 | --- | --- | --- |
-| Windows x64 | 1.1.3 | 0.1.11 |
-| Android arm64 / universal | 1.1.3 | 0.1.10 |
-| macOS Apple 芯片 / Intel | 1.1.3-mac.4 测试版 | — |
+| Windows x64 | 1.1.3（停止更新） | 0.1.12 |
+| Android arm64 / universal | 1.1.3（停止更新） | 0.1.11 |
+| macOS Apple 芯片 / Intel | 1.1.4-mac.5 测试版 | — |
 
 所有平台使用 [Mihomo 1.19.35](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.35) 和 [Xray-core 26.11.9](https://github.com/XTLS/Xray-core/releases/tag/v26.11.9)。Android 通过 [AndroidLibXrayLite 26.12.11](https://github.com/2dust/AndroidLibXrayLite/releases/tag/v26.12.11) 集成 Xray。蓝光版应用标识和资料独立。
 

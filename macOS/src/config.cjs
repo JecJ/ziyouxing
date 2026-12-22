@@ -21,6 +21,10 @@ function buildConfig(state,options){
   const rules=['IP-CIDR,127.0.0.0/8,DIRECT,no-resolve','IP-CIDR,10.0.0.0/8,DIRECT,no-resolve','IP-CIDR,172.16.0.0/12,DIRECT,no-resolve','IP-CIDR,192.168.0.0/16,DIRECT,no-resolve','IP-CIDR6,::1/128,DIRECT,no-resolve','IP-CIDR6,fc00::/7,DIRECT,no-resolve'];
   for(const file of Object.values(corePaths||{}))rules.push(`PROCESS-PATH,${file},DIRECT`);
   const domestic=['RULE-SET,cn-domain,DIRECT','RULE-SET,cn-ip,DIRECT,no-resolve'];
+  for(const rule of [...(state.rules||[])].sort((a,b)=>b.domain.length-a.domain.length)){
+    if(!/^[a-zA-Z0-9._*-]+$/.test(rule.domain))throw Error('域名规则格式无效');
+    rules.push(`DOMAIN-SUFFIX,${rule.domain},${rule.mode==='direct'?'DIRECT':rule.mode==='reject'?'REJECT':'PROXY'}`);
+  }
   for(const app of state.apps){
     if(app.mode==='default')continue;
     const match=app.path?`PROCESS-PATH,${app.path}`:`PROCESS-NAME,${app.process}`;
@@ -31,10 +35,6 @@ function buildConfig(state,options){
       rules.push(`AND,((${match}),(RULE-SET,cn-ip)),DIRECT`);
     }
     rules.push(`${match},${app.mode==='direct'?'DIRECT':target}`);
-  }
-  for(const rule of state.rules||[]){
-    if(!/^[a-zA-Z0-9._*-]+$/.test(rule.domain))throw Error('域名规则格式无效');
-    rules.push(`DOMAIN-SUFFIX,${rule.domain},${rule.mode==='direct'?'DIRECT':rule.mode==='reject'?'REJECT':'PROXY'}`);
   }
   if(state.settings.mode==='smart')rules.push(...domestic);
   rules.push(`MATCH,${state.settings.mode==='direct'?'DIRECT':'PROXY'}`);

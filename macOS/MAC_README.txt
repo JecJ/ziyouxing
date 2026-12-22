@@ -1,4 +1,4 @@
-自由行 macOS 1.1.3-mac.4 测试安装包
+自由行 macOS 1.1.4-mac.5 测试安装包
 
 系统要求：macOS 13 Ventura 或更新版本。
 arm64 适用于 Apple 芯片（M 系列）；x64 适用于 Intel Mac。

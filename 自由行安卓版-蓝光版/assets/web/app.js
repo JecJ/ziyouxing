@@ -122,7 +122,7 @@
     if (!force && page !== "home" && key === renderKey) return;
     renderKey = key;
     $("#header-add").hidden = !["home", "nodes", "apps", "subscriptions", "rules"].includes(page);
-    $("#content").innerHTML = (page === "home" ? "" : `<div class="glass-page-label"><div class="glass-kicker">ZIYOUXING / BLUEGLASS</div><h1>${{ nodes: "\u8282\u70B9\u7BA1\u7406", apps: "\u5E94\u7528\u5206\u6D41", subscriptions: "\u6211\u7684\u8BA2\u9605", settings: "\u504F\u597D\u8BBE\u7F6E", rules: "\u57DF\u540D\u89C4\u5219", logs: "\u8FD0\u884C\u8BB0\u5F55" }[page] || ""}</h1></div>`) + ({ home, nodes, apps, subscriptions, settings, rules, logs }[page] || home)();
+    $("#content").innerHTML = (page === "home" ? "" : `<div class="glass-page-label"><div class="glass-kicker">ZIYOUXING / BLUEGLASS</div><h1>${{ nodes: "\u8282\u70B9\u7BA1\u7406", apps: "\u5E94\u7528\u5206\u6D41", subscriptions: "\u6211\u7684\u8BA2\u9605", settings: "\u504F\u597D\u8BBE\u7F6E", rules: "\u7F51\u7AD9\u5206\u6D41", logs: "\u8FD0\u884C\u8BB0\u5F55" }[page] || ""}</h1></div>`) + ({ home, nodes, apps, subscriptions, settings, rules, logs }[page] || home)();
     refreshNodePicker();
     ZyxGroupWorkflows.sync();
     ZyxSlidingChoices.sync();
@@ -210,16 +210,56 @@
     return '<input class="search" placeholder="\u641C\u7D22\u6240\u6709\u5206\u7EC4\u4E2D\u7684\u8282\u70B9" id="search">' + (state.nodes.length || ZyxGroups.list(state).length > 1 ? ZyxGroups.render(state, nodeCards) : `<div class="card">${empty("", "\u8FD8\u6CA1\u6709\u8282\u70B9", "", button("import", "\u5BFC\u5165\u8282\u70B9", "primary") + button("scanQr", "\u626B\u7801\u5BFC\u5165") + button("manageGroups", "\u7BA1\u7406\u5206\u7EC4"))}</div>`);
   }
   function apps() {
-    return state.apps.length ? state.apps.map((a) => `<div class="card node"><div class="row"><div class="app-name"><div class="app-letter">${esc(a.name[0])}</div><div><strong>${esc(a.name)}</strong><small>${esc(a.package)}</small></div></div>${button("editApp", "\u8BBE\u7F6E", "link", a.id)}</div><div class="node-bottom"><span class="badge">${appModes[a.mode]}</span><span class="muted tiny">${a.nodeId ? esc(nodeName(a.nodeId)) : "\u9ED8\u8BA4\u8282\u70B9"}</span>${button("deleteApp", "\u79FB\u9664", "link danger", a.id)}</div></div>`).join("") : `<div class="card">${empty("\u229E", "\u6309\u5E94\u7528\u9009\u62E9\u8FDE\u63A5\u65B9\u5F0F", "\u9009\u62E9\u624B\u673A\u91CC\u5DF2\u5B89\u88C5\u7684\u5E94\u7528\u3002", button("addApp", "\u6DFB\u52A0\u5E94\u7528", "primary"))}</div>`;
+    return `<div class="card setting-row" data-action="goRules" role="button" tabindex="0"><div><strong>\u7F51\u7AD9\u5206\u6D41</strong><p>\u6309\u7F51\u5740\u5C4F\u853D\u3001\u76F4\u8FDE\u6216\u8D70\u4EE3\u7406</p></div><span class="badge">${state.rules.length} \u6761 \u203A</span></div>` + (state.apps.length ? state.apps.map((a) => `<div class="card node"><div class="row"><div class="app-name"><div class="app-letter">${esc(a.name[0])}</div><div><strong>${esc(a.name)}</strong><small>${esc(a.package)}</small></div></div>${button("editApp", "\u8BBE\u7F6E", "link", a.id)}</div><div class="node-bottom"><span class="badge">${appModes[a.mode]}</span><span class="muted tiny">${a.nodeId ? esc(nodeName(a.nodeId)) : "\u9ED8\u8BA4\u8282\u70B9"}</span>${button("deleteApp", "\u79FB\u9664", "link danger", a.id)}</div></div>`).join("") : `<div class="card">${empty("\u229E", "\u6309\u5E94\u7528\u9009\u62E9\u8FDE\u63A5\u65B9\u5F0F", "\u9009\u62E9\u624B\u673A\u91CC\u5DF2\u5B89\u88C5\u7684\u5E94\u7528\u3002", button("addApp", "\u6DFB\u52A0\u5E94\u7528", "primary"))}</div>`);
   }
   function subscriptions() {
     return (state.subscriptions.length ? state.subscriptions.map((s) => `<div class="card"><div class="row"><h2 data-user-text>${esc(s.name)}</h2><span class="badge">${s.count} \u8282\u70B9</span></div><p class="note">\u66F4\u65B0\u4E8E ${new Date(s.updatedAt).toLocaleString("zh-CN")}</p><div class="node-bottom">${button("updateSubscription", "\u66F4\u65B0\u8BA2\u9605", "", s.id)}${button("deleteSubscription", "\u5220\u9664", "link danger", s.id)}</div></div>`).join("") : `<div class="card">${empty("\u21BB", "\u6DFB\u52A0\u7B2C\u4E00\u4E2A\u8BA2\u9605", "\u652F\u6301\u5E38\u89C1 Clash YAML\u3001URI \u5217\u8868\u548C Base64\u3002", button("addSubscription", "\u6DFB\u52A0\u8BA2\u9605", "primary"))}</div>`) + `<p class="note">\u9996\u7248\u901A\u8FC7\u6309\u94AE\u624B\u52A8\u66F4\u65B0\u8BA2\u9605\u3002\u5BFC\u5165\u65F6\u4EC5\u63D0\u53D6\u8282\u70B9\uFF0C\u4E0D\u6267\u884C\u8FDC\u7A0B\u811A\u672C\u6216\u5916\u90E8\u63A7\u5236\u8BBE\u7F6E\u3002</p>`;
   }
   function settings() {
-    return `<div class="card"><form id="local-port-form" class="local-port-form"><div><h3>\u672C\u5730\u4EE3\u7406\u7AEF\u53E3</h3></div><div class="local-port-controls"><input type="number" name="port" min="1024" max="65535" step="1" value="${state.settings.localPort || 20808}" required aria-label="\u672C\u5730\u4EE3\u7406\u7AEF\u53E3"><button type="submit">\u4FDD\u5B58</button></div></form></div><div class="card compact-preferences"><div class="setting-row"><strong>\u754C\u9762\u8BED\u8A00</strong><select data-change="language" aria-label="\u754C\u9762\u8BED\u8A00">${options({ "zh-CN": "\u7B80\u4F53\u4E2D\u6587", "zh-TW": "\u7E41\u9AD4\u4E2D\u6587", en: "English" }, state.settings.language || "zh-CN")}</select></div><div class="setting-row"><strong>\u5916\u89C2\u4E3B\u9898</strong><select data-change="theme" aria-label="\u5916\u89C2\u4E3B\u9898">${options(themeLabels, state.settings.theme || "light")}</select></div></div><div class="card"><div class="setting-row"><div><strong>\u8FDE\u63A5\u6A21\u5F0F</strong><p>${modeLabels[state.settings.mode]}</p></div></div>${modes()}<div class="setting-row" data-action="goRules"><div><strong>\u81EA\u5B9A\u4E49\u57DF\u540D\u89C4\u5219</strong><p>\u59CB\u7EC8\u76F4\u8FDE\u3001\u4EE3\u7406\u6216\u963B\u6B62\u6307\u5B9A\u7F51\u7AD9</p></div><span class="chevron">\u203A</span></div><div class="setting-row" data-action="goLogs"><div><strong>\u8FD0\u884C\u8BB0\u5F55</strong><p>\u67E5\u770B\u672C\u6B21\u8FDE\u63A5\u4E8B\u4EF6</p></div><span class="chevron">\u203A</span></div></div><div class="card"><h2>\u81EA\u7531\u884C <span class="badge">\u84DD\u5149\u7248 0.1.1</span></h2><p class="note">Android 10 \u53CA\u4EE5\u4E0A \xB7 arm64 / x86_64<br>Mihomo 1.19.35 + Xray Android \u5E93 26.12.11</p></div>`;
+    return `<div class="card"><form id="local-port-form" class="local-port-form"><div><h3>\u672C\u5730\u4EE3\u7406\u7AEF\u53E3</h3></div><div class="local-port-controls"><input type="number" name="port" min="1024" max="65535" step="1" value="${state.settings.localPort || 20808}" required aria-label="\u672C\u5730\u4EE3\u7406\u7AEF\u53E3"><button type="submit">\u4FDD\u5B58</button></div></form></div><div class="card compact-preferences"><div class="setting-row"><strong>\u754C\u9762\u8BED\u8A00</strong><select data-change="language" aria-label="\u754C\u9762\u8BED\u8A00">${options({ "zh-CN": "\u7B80\u4F53\u4E2D\u6587", "zh-TW": "\u7E41\u9AD4\u4E2D\u6587", en: "English" }, state.settings.language || "zh-CN")}</select></div><div class="setting-row"><strong>\u5916\u89C2\u4E3B\u9898</strong><select data-change="theme" aria-label="\u5916\u89C2\u4E3B\u9898">${options(themeLabels, state.settings.theme || "light")}</select></div></div><div class="card"><div class="setting-row"><div><strong>\u8FDE\u63A5\u6A21\u5F0F</strong><p>${modeLabels[state.settings.mode]}</p></div></div>${modes()}<div class="setting-row" data-action="goRules"><div><strong>\u7F51\u7AD9\u5206\u6D41</strong><p>\u59CB\u7EC8\u76F4\u8FDE\u3001\u4EE3\u7406\u6216\u963B\u6B62\u6307\u5B9A\u7F51\u7AD9</p></div><span class="chevron">\u203A</span></div><div class="setting-row" data-action="goLogs"><div><strong>\u8FD0\u884C\u8BB0\u5F55</strong><p>\u67E5\u770B\u672C\u6B21\u8FDE\u63A5\u4E8B\u4EF6</p></div><span class="chevron">\u203A</span></div></div><div class="card"><h2>\u81EA\u7531\u884C <span class="badge">\u84DD\u5149\u7248 0.1.1</span></h2><p class="note">Android 10 \u53CA\u4EE5\u4E0A \xB7 arm64 / x86_64<br>Mihomo 1.19.35 + Xray Android \u5E93 26.12.11</p></div>`;
+  }
+  function websiteHost(raw) {
+    const invalid = () => {
+      throw Error("\u8BF7\u8F93\u5165\u6709\u6548\u57DF\u540D\u6216 HTTP(S) \u7F51\u5740\uFF0C\u4F8B\u5982 example.com");
+    };
+    const rest = raw.trim().replace(/^https?:\/\//i, "");
+    if (/[\s\\]/.test(rest) || !rest.split(/[/?#]/)[0] || rest.split(/[/?#]/)[0].includes("@")) invalid();
+    let url;
+    try {
+      url = new URL("https://" + rest);
+    } catch {
+      invalid();
+    }
+    const host = url.hostname.toLowerCase().replace(/\.$/, "");
+    if (host.length > 253 || !host.includes(".") || /\.\d+$/.test(host) || !host.split(".").every((x) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x))) invalid();
+    return host;
+  }
+  const siteModes = { reject: "\u5C4F\u853D", direct: "\u76F4\u8FDE", proxy: "\u8D70\u4EE3\u7406" };
+  function siteDialog(rule) {
+    modal(rule ? "\u7F16\u8F91\u7F51\u7AD9" : "\u6DFB\u52A0\u7F51\u7AD9", `<form id="rule-form">
+ <input type="hidden" name="id" value="${esc(rule ? rule.id : "")}">
+ <div class="field"><label for="site-url">\u7F51\u5740\u6216\u57DF\u540D</label><input id="site-url" name="domain" inputmode="url" autocapitalize="none" spellcheck="false" autocomplete="off" value="${esc(rule ? rule.domain : "")}" placeholder="https://example.com/page" required>
+ <small id="site-preview" aria-live="polite"></small></div>
+ <div class="field"><label for="site-mode">\u5904\u7406\u65B9\u5F0F</label><select id="site-mode" name="mode">${options(siteModes, rule ? rule.mode : "reject")}</select></div>
+ ${actions()}</form>`);
+    const input = $("#site-url"), preview = $("#site-preview");
+    function update() {
+      if (!input.value.trim()) {
+        preview.textContent = "\u5339\u914D\u8BE5\u57DF\u540D\u53CA\u5176\u5B50\u57DF\u540D\uFF0C\u5FFD\u7565\u7AEF\u53E3\u3001\u8DEF\u5F84\u548C\u53C2\u6570\u3002";
+        return;
+      }
+      try {
+        preview.textContent = "\u751F\u6548\u8303\u56F4\uFF1A" + websiteHost(input.value) + " \u53CA\u5176\u5B50\u57DF\u540D";
+      } catch (e) {
+        preview.textContent = e.message;
+      }
+    }
+    input.addEventListener("input", update);
+    update();
   }
   function rules() {
-    return title("\u57DF\u540D\u89C4\u5219", "\u4F18\u5148\u4E8E\u9ED8\u8BA4\u7684\u56FD\u5185\u5916\u5206\u6D41\u3002") + `<div class="info">\u9ED8\u8BA4\u5185\u7F6E\uFF1A\u5C40\u57DF\u7F51\u76F4\u8FDE\u3001\u4E2D\u56FD\u57DF\u540D\u4E0E IP \u76F4\u8FDE\u3001\u5176\u4ED6\u5730\u5740\u4EE3\u7406\u3002\u89C4\u5219\u968F\u8F6F\u4EF6\u7248\u672C\u66F4\u65B0\u3002</div>` + (state.rules.length ? state.rules.map((r) => `<div class="card row"><div><h3>${esc(r.domain)}</h3><span class="badge">${{ direct: "\u76F4\u8FDE", proxy: "\u8D70\u4EE3\u7406", reject: "\u963B\u6B62" }[r.mode]}</span></div>${button("deleteRule", "\u5220\u9664", "link danger", r.id)}</div>`).join("") : `<div class="card">${empty("\u2261", "\u6DFB\u52A0\u81EA\u5DF1\u7684\u89C4\u5219", "\u5BF9\u57DF\u540D\u53CA\u5176\u5B50\u57DF\u540D\u751F\u6548\u3002", button("addRule", "\u6DFB\u52A0\u89C4\u5219", "primary"))}</div>`);
+    return `<div class="card"><div class="row"><strong>\u7F51\u7AD9\u89C4\u5219 \xB7 ${state.rules.length}</strong>${button("addRule", "\uFF0B \u6DFB\u52A0\u7F51\u7AD9", "primary")}</div>
+ <p>\u4F18\u5148\u5339\u914D\u66F4\u5177\u4F53\u7684\u5B50\u57DF\u540D\uFF0C\u518D\u6309\u5E94\u7528\u5206\u6D41\u3002\u5DF2\u7ED5\u8FC7 VPN \u7684\u76F4\u8FDE\u5E94\u7528\u4E0D\u53D7\u5F71\u54CD\u3002</p></div>` + state.rules.map((r) => `<div class="card"><h3 class="site-host">${esc(r.domain)}</h3><div class="row"><span class="badge">${siteModes[r.mode]}</span><div>${button("editRule", "\u7F16\u8F91", "link", r.id)}${button("deleteRule", "\u5220\u9664", "link danger", r.id)}</div></div></div>`).join("");
   }
   function logs() {
     return title("\u8FD0\u884C\u8BB0\u5F55", "\u4EC5\u663E\u793A\u672C\u6B21\u4F1A\u8BDD\u7684\u8FDE\u63A5\u4E8B\u4EF6\u3002") + `<div class="card logs">${state.runtime.logs.length ? state.runtime.logs.slice().reverse().map((l) => `<div class="log">${esc(l)}</div>`).join("") : "\u6682\u65E0\u8FD0\u884C\u8BB0\u5F55\u3002"}</div>`;
@@ -374,8 +414,8 @@
         render(true);
         return;
       }
-      if (a === "addRule") {
-        modal("\u6DFB\u52A0\u57DF\u540D\u89C4\u5219", `<form id="rule-form"><div class="field"><label>\u57DF\u540D</label><input name="domain" required placeholder="example.com"><small>\u8BF7\u4E0D\u8981\u586B\u5199\u534F\u8BAE\u548C\u8DEF\u5F84\u3002</small></div><div class="field"><label>\u8FDE\u63A5\u65B9\u5F0F</label><select name="mode">${options({ direct: "\u76F4\u8FDE", proxy: "\u4EE3\u7406", reject: "\u963B\u6B62" }, "direct")}</select></div>${actions()}</form>`);
+      if (a === "addRule" || a === "editRule") {
+        siteDialog(a === "editRule" ? state.rules.find((r) => r.id === id) : null);
         return;
       }
       if (a === "shareNode") {
@@ -602,6 +642,7 @@
         await call("saveApp", { ...modalData, ...data });
         close();
       } else if (f.getAttribute("id") === "rule-form") {
+        data.domain = websiteHost(data.domain);
         await call("saveRule", data);
         close();
       }

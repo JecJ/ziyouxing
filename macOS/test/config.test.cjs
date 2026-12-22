@@ -9,3 +9,9 @@ test('application rule precedence keeps app smart mode independent of global mod
 test('Xray JSON imports outbounds only and rejects dependent outbounds',()=>{const input={inbounds:[{port:1111}],outbounds:[{tag:'A',protocol:'vless',settings:{vnext:[]}},{tag:'B',protocol:'freedom'},{tag:'C',protocol:'vless',proxySettings:{tag:'A'}}]};const r=parseProfile(JSON.stringify(input));assert.equal(r.nodes.length,1);assert.equal(r.nodes[0].xray.tag,undefined);assert.ok(r.warnings.some(s=>s.includes('依赖')));});
 test('unsupported content fails explicitly instead of claiming success',()=>{assert.throws(()=>parseProfile('hello'));assert.throws(()=>parseProfile('proxies: []'));const r=parseProfile(link+'\nnot-a-link');assert.equal(r.nodes.length,1);assert.equal(r.warnings.length,1);});
 test('transport requiring Xray retains xhttp parameters',()=>{const r=parseProfile(link.replace('security=reality','type=xhttp&path=%2Ftest&mode=auto&security=reality'));assert.equal(r.nodes[0].mihomo,undefined);assert.equal(r.nodes[0].xray.streamSettings.xhttpSettings.path,'/test');});
+
+test('website overrides application rules',()=>{
+ const rules=config(parseProfile(link).nodes).mihomo.rules;
+ const site=rules.indexOf('DOMAIN-SUFFIX,example.cn,DIRECT');
+ assert.ok(site>=0&&site<rules.findIndex(r=>r.startsWith('AND,')));
+});

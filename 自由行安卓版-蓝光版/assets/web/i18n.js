@@ -1,6 +1,17 @@
 (function(root) {
   "use strict";
   const en = {
+    "\u7F51\u7AD9\u5206\u6D41": "Website routing",
+    "\u7F51\u5740\u6216\u57DF\u540D": "URL or domain",
+    "\u6DFB\u52A0\u7F51\u7AD9": "Add website",
+    "\uFF0B \u6DFB\u52A0\u7F51\u7AD9": "+ Add website",
+    "\u7BA1\u7406\u7F51\u7AD9": "Manage websites",
+    "\u7F16\u8F91\u7F51\u7AD9": "Edit website",
+    "\u5904\u7406\u65B9\u5F0F": "Action",
+    "\u7F51\u7AD9\u89C4\u5219": "Website rules",
+    "\u5C4F\u853D": "Block",
+    "\u6309\u7F51\u5740\u5C4F\u853D\u3001\u76F4\u8FDE\u6216\u8D70\u4EE3\u7406": "Block, connect directly or use a proxy",
+    "\u5339\u914D\u8BE5\u57DF\u540D\u53CA\u5176\u5B50\u57DF\u540D\uFF0C\u5FFD\u7565\u7AEF\u53E3\u3001\u8DEF\u5F84\u548C\u53C2\u6570\u3002": "Matches this domain and its subdomains. Ports, paths and queries are ignored.",
     "\u62D6\u52A8\u5206\u7EC4": "Drag group",
     "\u6392\u5E8F": "Order",
     "\u8C03\u6574\u8282\u70B9\u987A\u5E8F": "Reorder node",

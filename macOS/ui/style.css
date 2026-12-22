@@ -20,3 +20,6 @@
 .connection-settings>.setting-row h3{margin-bottom:4px}
 .connection-settings>.setting-row p{margin-top:4px;line-height:1.5}
 .connection-settings>.local-port-form{margin:0}
+
+.site-host{overflow-wrap:anywhere;word-break:break-word}
+.site-actions{display:flex;gap:8px;justify-content:flex-end}

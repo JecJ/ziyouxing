@@ -17,10 +17,18 @@ public final class ProfileConfigTest {
     JSONObject xp=Profiles.parse(link.replace("security=reality","type=xhttp&path=%2Ftest&security=reality"),"test").nodes.getJSONObject(0);check(xp.has("xray")&&xp.getJSONObject("xray").getJSONObject("streamSettings").getJSONObject("xhttpSettings").getString("path").equals("/test"),"XHTTP selects native Xray");
     JSONObject app=obj("id","test.app","package","test.app","uid",10123,"name","Example","mode","smart","nodeId",x.getString("id"));
     JSONObject state=obj("nodes",arr(m,x),"selected",m.getString("id"),"apps",arr(app),"rules",arr(obj("domain","example.org","mode","proxy")),"settings",obj("mode","smart"));
+    state.getJSONArray("rules").put(obj("domain","ads.example.org","mode","reject")).put(obj("domain","ok.ads.example.org","mode","direct"));
     Configuration.Built config=Configuration.build(state,true,new HashMap<>());
     check(config.engines.get(m.getString("id")).equals("mihomo")&&config.engines.get("xray-test").equals("xray"),"Both engines present in one configuration");
     check(config.mihomo.getJSONArray("listeners").getJSONObject(0).getString("listen").equals("127.0.0.1"),"Mihomo bridges restricted to loopback");
     JSONArray rules=config.xray.getJSONObject("routing").getJSONArray("rules");int appIndex=-1,defaultIndex=-1;for(int i=0;i<rules.length();i++){JSONObject rule=rules.getJSONObject(i);if(rule.has("process")&&appIndex<0)appIndex=i;if(rule.has("domain")&&rule.getJSONArray("domain").toString().equals("[\"geosite:cn\"]")&&!rule.has("process"))defaultIndex=i;}
+    check(appIndex>=3,"website rules precede UID routing");
+    String[] domains={"ok.ads.example.org","ads.example.org","example.org"};
+    String[] routes={"direct","block","n-"+state.getString("selected")};
+    for(int i=0;i<3;i++){
+      JSONObject site=rules.getJSONObject(appIndex-3+i);
+      check(site.getJSONArray("domain").getString(0).equals("domain:"+domains[i])&&site.getString("outboundTag").equals(routes[i]),"specific website rule "+i);
+    }
     check(appIndex>=0&&appIndex<defaultIndex,"UID application rules precede default split");
     check(config.xray.getJSONArray("inbounds").getJSONObject(0).getString("protocol").equals("tun"),"Native VPN TUN inbound configured");
     Configuration.Built measurement=Configuration.build(state,false,new HashMap<>());check(measurement.xray.getJSONArray("inbounds").length()==0&&measurement.xray.getJSONObject("routing").getJSONArray("rules").length()==0,"Connectivity measurement isolated from VPN routing");

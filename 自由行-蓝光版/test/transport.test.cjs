@@ -8,13 +8,18 @@ test('real Mihomo and Xray forward through local SOCKS; direct LAN bypasses prox
   });await new Promise(r=>socks.listen(0,'127.0.0.1',r));
   const dir=path.join(root,'test-output/transport');await fs.mkdir(dir,{recursive:true});const runtime=new Runtime(path.join(root,'resources'),dir,()=>{});runtime.busy=true;runtime.token='local-test-only';runtime.ports={mixed:await freePort(),api:await freePort(),dns:await freePort(),bridge:await freePort(),geo:await freePort()};
   const base={type:'socks5',name:'local',server:'127.0.0.1',port:socks.address().port,udp:true};const nodes=[{id:'mihomo-test',name:'M',preference:'mihomo',mihomo:base},{id:'xray-test',name:'X',preference:'xray',mihomo:base}];
-  const state={nodes,selected:nodes[0].id,apps:[],rules:[],settings:{mode:'smart',tun:false,systemProxy:false}};
+  const state={nodes,selected:nodes[0].id,apps:[],rules:[{domain:'blocked.invalid',mode:'reject'},{domain:'allowed.blocked.invalid',mode:'proxy'}],settings:{mode:'smart',tun:false,systemProxy:false}};
   try{
     await runtime.launch(state);
     for(const n of nodes){const before=count;const response=await runtime.api(`/proxies/${encodeURIComponent(runtime.mapping[n.id].tag)}/delay?timeout=8000&url=${encodeURIComponent('http://transport.ziyouxing.invalid/check')}`);assert.ok(response.delay>=0);assert.ok(count>before,`${n.id} did not reach SOCKS upstream`);}
     const request=(url,port=runtime.ports.mixed)=>new Promise((resolve,reject)=>{const req=http.get({host:'127.0.0.1',port,path:url,headers:{Host:new URL(url).host}},res=>{let b='';res.on('data',c=>b+=c);res.on('end',()=>resolve(b));});req.on('error',reject);req.setTimeout(8000,()=>req.destroy(Error('timeout')));});
     const before=count;assert.equal(await request(`http://127.0.0.1:${origin.address().port}/direct`),'ziyouxing-local-ok');assert.equal(count,before,'LAN traffic must bypass proxy');
     assert.equal(await request('http://transport.ziyouxing.invalid/proxy'),'ziyouxing-local-ok');assert.ok(count>before,'foreign traffic must use proxy');
+    const hits=count;
+    const denied=await request('http://ads.blocked.invalid/test').catch(()=>null);
+    assert.notEqual(denied,'ziyouxing-local-ok');assert.equal(count,hits,'blocked website reached upstream');
+    assert.equal(await request('http://allowed.blocked.invalid/test'),'ziyouxing-local-ok');
+    assert.ok(count>hits,'specific exception must override parent domain');
     runtime.busy=false;runtime.status='connected';runtime.state=structuredClone(state);
     const pids=runtime.children.map(c=>c.pid),ports={...runtime.ports};
     for(const mode of ['direct','global','smart']){

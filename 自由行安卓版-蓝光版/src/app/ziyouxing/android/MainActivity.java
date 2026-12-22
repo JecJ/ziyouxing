@@ -117,7 +117,19 @@ public final class MainActivity extends Activity {
       case "deleteSubscription":{String id=p.getString("id");Set<String> ids=new HashSet<>();JSONArray ns=d.getJSONArray("nodes");for(int i=0;i<ns.length();i++)if(ns.getJSONObject(i).optString("subscriptionId").equals(id))ids.add(ns.getJSONObject(i).getString("id"));checkReferences(d,ids);d.put("nodes",remove(ns,ids));d.put("subscriptions",remove(d.getJSONArray("subscriptions"),Collections.singleton(id)));if(ids.contains(d.optString("selected")))d.put("selected",d.getJSONArray("nodes").length()>0?d.getJSONArray("nodes").getJSONObject(0).getString("id"):"");break;}
       case "saveApp":{String mode=p.optString("mode","default"),pkg=p.getString("package");if(!Arrays.asList("default","direct","proxy","smart").contains(mode))throw new Exception("连接方式无效");if(!p.optString("nodeId").isEmpty())find(d.getJSONArray("nodes"),p.getString("nodeId"));ApplicationInfo info=getPackageManager().getApplicationInfo(pkg,0);JSONObject item=obj("id",pkg,"package",pkg,"uid",info.uid,"name",getPackageManager().getApplicationLabel(info).toString(),"mode",mode,"nodeId",p.optString("nodeId"));d.put("apps",remove(d.getJSONArray("apps"),Collections.singleton(pkg)));d.getJSONArray("apps").put(item);break;}
       case "deleteApp":d.put("apps",remove(d.getJSONArray("apps"),Collections.singleton(p.getString("id"))));break;
-      case "saveRule":{String domain=p.getString("domain").trim(),mode=p.getString("mode");if(!domain.matches("[a-zA-Z0-9.-]+")||!Arrays.asList("direct","proxy","reject").contains(mode))throw new Exception("域名规则无效");d.getJSONArray("rules").put(obj("id",UUID.randomUUID().toString(),"domain",domain,"mode",mode));break;}
+      case "saveRule":{
+        String domain=p.getString("domain").trim().toLowerCase(java.util.Locale.ROOT),mode=p.getString("mode"),id=p.optString("id","");
+        if(domain.length()>253||!domain.contains(".")||domain.matches(".*\\.[0-9]+")||!Arrays.asList("direct","proxy","reject").contains(mode))throw new Exception("域名规则无效");
+        for(String label:domain.split("\\.",-1))if(!label.matches("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"))throw new Exception("域名规则无效");
+        JSONArray sites=d.getJSONArray("rules");int index=-1;
+        for(int i=0;i<sites.length();i++){
+          JSONObject r=sites.getJSONObject(i);
+          if(id.equals(r.getString("id")))index=i;
+          else if(domain.equalsIgnoreCase(r.getString("domain")))throw new Exception("该网站已有规则，请直接编辑");
+        }
+        if(!id.isEmpty()&&index<0)throw new Exception("网站规则已不存在");
+        sites.put(index<0?sites.length():index,obj("id",id.isEmpty()?UUID.randomUUID().toString():id,"domain",domain,"mode",mode));break;
+      }
       case "deleteRule":d.put("rules",remove(d.getJSONArray("rules"),Collections.singleton(p.getString("id"))));break;
       case "settings":{JSONObject settings=copy(d.getJSONObject("settings"));if(p.has("localPort")){int port=p.getInt("localPort");if(p.getDouble("localPort")!=port||port<1024||port>65535)throw new Exception("端口须为 1024～65535 的整数");settings.put("localPort",port);}if(p.has("language")){String lang=p.getString("language");if(!Arrays.asList("zh-CN","zh-TW","en").contains(lang))throw new Exception("语言无效");settings.put("language",lang);}if(p.has("theme")){String t=p.getString("theme");if(!Arrays.asList("light","dark","system").contains(t))throw new Exception("主题无效");settings.put("theme",t);}if(p.has("mode")){String m=p.getString("mode");if(!Arrays.asList("smart","global","direct").contains(m))throw new Exception("模式无效");settings.put("mode",m);}d.put("settings",settings);save(p.has("mode")||p.has("localPort"));return state();}
       default:throw new Exception("未知操作");

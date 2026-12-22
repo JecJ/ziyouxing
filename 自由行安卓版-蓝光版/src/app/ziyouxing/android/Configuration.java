@@ -31,6 +31,15 @@ public final class Configuration {
     rules.put(obj("type","field","inboundTag",arr("dns-query"),"outboundTag",mode.equals("direct")?"direct":selectedTag));
     rules.put(obj("type","field","port","53","outboundTag","dns-out"));
     rules.put(obj("type","field","ip",arr("geoip:private"),"outboundTag","direct"));
+    JSONArray custom=state.optJSONArray("rules");
+    List<JSONObject> sites=new ArrayList<>();
+    if(custom!=null)for(int i=0;i<custom.length();i++)sites.add(custom.getJSONObject(i));
+    sites.sort((a,c)->Integer.compare(c.optString("domain").length(),a.optString("domain").length()));
+    for(JSONObject site:sites){
+      String action=site.getString("mode");
+      rules.put(obj("type","field","domain",arr("domain:"+site.getString("domain")),
+          "outboundTag",action.equals("direct")?"direct":action.equals("reject")?"block":selectedTag));
+    }
     for(int i=0;i<apps.length();i++){
       JSONObject a=apps.getJSONObject(i);String m=a.optString("mode","default");if(m.equals("default")||m.equals("direct"))continue;
       String target=a.optString("nodeId").isEmpty()?selectedTag:"n-"+a.getString("nodeId");if(!b.engines.containsKey(target.substring(2)))throw new Exception("应用指定的节点不存在");
@@ -38,7 +47,7 @@ public final class Configuration {
       if(m.equals("smart")){rules.put(obj("type","field","process",process,"domain",arr("geosite:cn"),"outboundTag","direct"));rules.put(obj("type","field","process",process,"ip",arr("geoip:cn"),"outboundTag","direct"));}
       rules.put(obj("type","field","process",process,"outboundTag",target));
     }
-    JSONArray custom=state.optJSONArray("rules");if(custom!=null)for(int i=0;i<custom.length();i++){JSONObject r=custom.getJSONObject(i);String m=r.optString("mode");rules.put(obj("type","field","domain",arr("domain:"+r.getString("domain")),"outboundTag",m.equals("direct")?"direct":m.equals("reject")?"block":selectedTag));}
+
     if(mode.equals("smart")){rules.put(obj("type","field","domain",arr("geosite:cn"),"outboundTag","direct"));rules.put(obj("type","field","ip",arr("geoip:cn"),"outboundTag","direct"));}
     rules.put(obj("type","field","network","tcp,udp","outboundTag",mode.equals("direct")?"direct":selectedTag));
     JSONArray inbounds=new JSONArray();if(tun){inbounds.put(obj("tag","vpn","protocol","tun","settings",obj("name","ziyouxing","mtu",1500),"sniffing",obj("enabled",true,"destOverride",arr("http","tls","quic"),"routeOnly",true)));inbounds.put(obj("tag","local","listen","127.0.0.1","port",localPort,"protocol","socks","settings",obj("udp",true)));inbounds.put(obj("tag","exit-info","listen","127.0.0.1","port",geoPort,"protocol","socks","settings",obj("auth","noauth","udp",false)));}
