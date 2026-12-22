@@ -54,3 +54,7 @@ dialog.import-dialog[open]{display:flex;flex-direction:column}
 
 .site-host{overflow-wrap:anywhere;word-break:break-word}
 .site-actions{display:flex;gap:8px;justify-content:flex-end}
+
+.glass-mobile header .site-back{display:none}
+.glass-mobile[data-view="rules"] header .site-back{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;background:transparent;border:0;box-shadow:none;color:var(--text);font-size:15px}
+.glass-mobile[data-view="rules"] header .brand{display:none}

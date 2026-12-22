@@ -1,6 +1,7 @@
 (function(root) {
   "use strict";
   const en = {
+    "\u2190 \u8FD4\u56DE\u5E94\u7528\u5206\u6D41": "\u2190 Back to app routing",
     "\u7F51\u7AD9\u5206\u6D41": "Website routing",
     "\u7F51\u5740\u6216\u57DF\u540D": "URL or domain",
     "\u6DFB\u52A0\u7F51\u7AD9": "Add website",

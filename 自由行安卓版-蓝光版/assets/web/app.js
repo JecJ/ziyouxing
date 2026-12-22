@@ -58,6 +58,7 @@
     if (window.ZyxGroupWorkflows && ZyxGroupWorkflows.closeIfOpen()) return;
     if (document.querySelector(".qr-dialog[open]")) ZyxQr.stop();
     else if ($("#modal").open) close();
+    else if (page === "rules") switchMainPage("apps");
     else if (page !== "home") {
       page = "home";
       render(true);
@@ -412,6 +413,7 @@
       if (a === "goNodes" || a === "goRules" || a === "goLogs") {
         page = a === "goNodes" ? "nodes" : a === "goRules" ? "rules" : "logs";
         render(true);
+        if (page === "rules") $("#page-viewport").scrollTop = 0;
         return;
       }
       if (a === "addRule" || a === "editRule") {

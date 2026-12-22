@@ -8,7 +8,7 @@ function call(action,payload={}){return new Promise((resolve,reject)=>{const id=
 window.receiveReply=r=>{const p=pending.get(r.id);if(!p)return;pending.delete(r.id);if(r.ok)p.resolve(r.value);else p.reject(Error(r.error));};
 window.receiveState=s=>{state=s;if(!uiSuspended)render();};
 window.notice=(message,duration=10000)=>{const el=$('#toast');el.textContent=message;clearTimeout(toastTimer);if(el.showPopover){if(el.matches(':popover-open'))el.hidePopover();el.showPopover();}else{($('#modal').open?$('#modal'):document.body).appendChild(el);el.style.display='block';}toastTimer=setTimeout(()=>{if(el.hidePopover&&el.matches(':popover-open'))el.hidePopover();else el.style.display='none';},duration);};
-window.goBack=()=>{if(window.ZyxGroupWorkflows&&ZyxGroupWorkflows.closeIfOpen())return;if(document.querySelector('.qr-dialog[open]'))ZyxQr.stop();else if($('#modal').open)close();else if(page!=='home'){page='home';render(true);}else call('background').catch(e=>notice(e.message));};
+window.goBack=()=>{if(window.ZyxGroupWorkflows&&ZyxGroupWorkflows.closeIfOpen())return;if(document.querySelector('.qr-dialog[open]'))ZyxQr.stop();else if($('#modal').open)close();else if(page==='rules')switchMainPage('apps');else if(page!=='home'){page='home';render(true);}else call('background').catch(e=>notice(e.message));};
 const connected=()=>state.runtime.status==='connected';
 const busy=()=>['starting','switching','stopping'].includes(state.runtime.status);
 let powerClock={phase:'off',since:performance.now()};
@@ -90,7 +90,7 @@ document.addEventListener('click',async e=>{const card=e.target.closest('.node-s
     if(a==='toggleGroup'||a==='collapseGroups'||a==='expandGroups'){let ids=ZyxGroups.expanded(state);if(a==='collapseGroups')ids=[];else if(a==='expandGroups')ids=ZyxGroups.list(state).map(g=>g.id);else ids=ids.includes(id)?ids.filter(x=>x!==id):ids.concat(id);await call('groupExpansion',{ids});state=await call('state');render();return;}
     if(a==='deleteGroup'){modalData={action:a,id};modal('删除分组',`<p class="muted">只移除分组，保留节点。节点将回到原订阅分组或未分组。</p><div class="modal-actions">${button('cancel','取消')}${button('confirmDelete','删除分组','danger')}</div>`);return;}
 if(a==='togglePickerGroup'){if(pickerExpanded.has(id))pickerExpanded.delete(id);else pickerExpanded.add(id);filterNodePicker();return;}if(a==='nodeMenu'){showNodeMenu(document.querySelector('.node-selectable[data-node-id="'+id+'"]'));return;}if(a==='openNodePicker'){nodePicker();return;}if(a==='pickHomeNode'){if(id===state.selected){close();return;}if(busy()){notice('连接正在切换，请稍候',3000);return;}el.disabled=true;await call('select',{id});state=await call('state');close();render(true);return;}if(a==='import'){importModal();return;}if(a==='addSubscription'){subscriptionModal();return;}if(a==='addApp'){await appPicker();return;}if(a==='pickApp'){appModal(modalData.list[Number(id)]);return;}if(a==='editApp'){appModal(state.apps.find(a=>a.id===id));return;}
-  if(a==='goNodes'||a==='goRules'||a==='goLogs'){page=a==='goNodes'?'nodes':a==='goRules'?'rules':'logs';render(true);return;}
+  if(a==='goNodes'||a==='goRules'||a==='goLogs'){page=a==='goNodes'?'nodes':a==='goRules'?'rules':'logs';render(true);if(page==='rules')$('#page-viewport').scrollTop=0;return;}
   if(a==='addRule'||a==='editRule'){siteDialog(a==='editRule'?state.rules.find(r=>r.id===id):null);return;}
   if(a==='shareNode'){shareOptions(id);return;}
   if(a==='nodeQr'){await showNodeQr(id);return;}

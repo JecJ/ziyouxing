@@ -32,7 +32,7 @@ function render(force=false){
   $('#footer-hint').textContent=connected()?`本地代理 127.0.0.1:${r.ports.mixed}`:'Mihomo + Xray';
   const key=JSON.stringify({page,nodes:S.nodes,selected:S.selected,apps:S.apps,rules:S.rules,subscriptions:S.subscriptions,settings:S.settings,groups:S.groups,expandedGroups:S.expandedGroups});
   if(!force&&key===fingerprint&&page!=='overview')return;fingerprint=key;
-  $('#header-actions').innerHTML=page==='nodes'?actionButton('scanQr','扫码导入')+actionButton('import','＋ 导入节点','primary'):page==='apps'?actionButton('addApp','＋ 添加应用','primary'):page==='subscriptions'?actionButton('addSubscription','＋ 添加订阅','primary'):page==='rules'?actionButton('addRule','＋ 添加网站','primary'):page==='overview'?actionButton('goNodes','管理节点'):'';
+  $('#header-actions').innerHTML=page==='nodes'?actionButton('scanQr','扫码导入')+actionButton('import','＋ 导入节点','primary'):page==='apps'?actionButton('addApp','＋ 添加应用','primary'):page==='subscriptions'?actionButton('addSubscription','＋ 添加订阅','primary'):page==='rules'?'<button type="button" class="site-back" data-page="apps">← 返回应用分流</button>'+actionButton('addRule','＋ 添加网站','primary'):page==='overview'?actionButton('goNodes','管理节点'):'';
   $('#content').innerHTML=({overview:overview,nodes:nodesPage,apps:appsPage,rules:rulesPage,subscriptions:subscriptionsPage,settings:settingsPage}[page])();
 }
 function overview(){const t=S.runtime.transfer;

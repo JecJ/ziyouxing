@@ -2,9 +2,13 @@
 
 **维护说明**　Windows 和 Android 后续仅更新蓝光版。原版保留现有版本，macOS 继续同步更新。
 
-[下载蓝光版和 macOS 版](https://github.com/JecJ/ziyouxing/releases/tag/build-20261222.1) · [原版最后版本](https://github.com/JecJ/ziyouxing/releases/tag/build-20261220.1)
+[下载蓝光版和 macOS 版](https://github.com/JecJ/ziyouxing/releases/tag/build-20261222.2) · [原版最后版本](https://github.com/JecJ/ziyouxing/releases/tag/build-20261220.1)
 
 [macOS 安装与构建说明](macOS/README.md)
+
+## 2026-12-22 网站分流返回键
+
+网站分流页新增「← 返回应用分流」按钮。点击即可回到应用分流页，安卓也支持使用系统返回键。
 
 ## 2026-12-22 网站分流
 
@@ -68,9 +72,9 @@ Windows 新增真实本地 TLS 代理验证，两次请求只建立一个 CONNEC
 
 | 平台 | 原版 | 蓝光版 |
 | --- | --- | --- |
-| Windows x64 | 1.1.3（停止更新） | 0.1.12 |
-| Android arm64 / universal | 1.1.3（停止更新） | 0.1.11 |
-| macOS Apple 芯片 / Intel | 1.1.4-mac.5 测试版 | — |
+| Windows x64 | 1.1.3（停止更新） | 0.1.13 |
+| Android arm64 / universal | 1.1.3（停止更新） | 0.1.12 |
+| macOS Apple 芯片 / Intel | 1.1.5-mac.6 测试版 | — |
 
 所有平台使用 [Mihomo 1.19.35](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.35) 和 [Xray-core 26.11.9](https://github.com/XTLS/Xray-core/releases/tag/v26.11.9)。Android 通过 [AndroidLibXrayLite 26.12.11](https://github.com/2dust/AndroidLibXrayLite/releases/tag/v26.12.11) 集成 Xray。蓝光版应用标识和资料独立。
 
