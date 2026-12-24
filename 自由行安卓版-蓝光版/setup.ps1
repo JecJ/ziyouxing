@@ -24,3 +24,7 @@ Download 'https://repo.maven.apache.org/maven2/org/json/json/20250517/json-20250
 npm.cmd install --prefix tools/web-build esbuild@0.28.2
 if($LASTEXITCODE -ne 0){throw 'Web build tool installation failed'}
 Write-Output 'Build dependencies ready. Install JDK 17 and Python 3.11+ before running build.ps1.'
+
+Download 'https://github.com/SagerNet/sing-box/releases/download/v1.14.11/sing-box-1.14.11-android-arm64.tar.gz' 'downloads\sing-box-1.14.11-android-arm64.tar.gz' '04aa5868820357d39117ae30ac895651338947fa8d4b1c200206ece192258406'
+
+Download 'https://github.com/SagerNet/sing-box/releases/download/v1.14.11/sing-box-1.14.11-android-amd64.tar.gz' 'downloads\sing-box-1.14.11-android-amd64.tar.gz' '7b19a2b181be2aca66cb909ec45516b61f7057b08554487fab1d0328a0fd56da'

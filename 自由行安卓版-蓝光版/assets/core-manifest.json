@@ -1,14 +1,19 @@
 {
   "versions": {
+    "sing-box": "v1.14.11",
     "Mihomo": "v1.19.35",
     "AndroidLibXrayLite": "v26.12.11",
     "Xray": "676eaf66f8f0",
     "SnakeYAML": "2.4"
   },
   "files": {
+    "assets/geoip.dat": "ccffaf79d3d76e0474ebdf5c9abc33cd6912f68a22898abddf32c8c063f0eeef",
+    "assets/geosite.dat": "8cd40042c258df361c026216ec8a953ac06f6f01be1adcf433f2100882828886",
     "native\\arm64-v8a\\libgojni.so": "78e4684b59a206f0fa9319b383389606da96944036c04152899ed967605006bd",
     "native\\arm64-v8a\\libmihomo.so": "e46bfa99847ccfd88e68cd5b3afc522d90b132fd7b699ea92f4527ef13f86a79",
+    "native\\arm64-v8a\\libsingbox.so": "960cd51101f59ebce8e6007a28b64a34ab1ab414a6c863b72e5b96b3b34701d6",
     "native\\x86_64\\libgojni.so": "139b7c3876a1bda3961737123560a82aadedaa830a87de6310e583605648f288",
-    "native\\x86_64\\libmihomo.so": "aa1334a319a9378a98aa18072c184e72dd686b512d0831db5e81271b8b2d7099"
+    "native\\x86_64\\libmihomo.so": "aa1334a319a9378a98aa18072c184e72dd686b512d0831db5e81271b8b2d7099",
+    "native\\x86_64\\libsingbox.so": "c135b97e52777769438479c99b9b315dec8baf56b29f7d3aec70d1ba5fcf8ea7"
   }
 }

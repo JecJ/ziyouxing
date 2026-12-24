@@ -1,7 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let state=null,page='home',sequence=0,pending=new Map(),modalData=null,toastTimer,renderKey='';
-const labels={home:'首页',nodes:'节点',apps:'应用',subscriptions:'订阅',settings:'设置'};
+const labels={home:'首页',nodes:'节点',apps:'分流',subscriptions:'订阅',settings:'设置'};
 const themeLabels={light:'浅色',dark:'深色',system:'跟随系统'},modeLabels={smart:'智能分流',global:'全局代理',direct:'全部直连'},appModes={default:'跟随默认',direct:'直连',proxy:'走代理',smart:'智能分流'};
 const icons={home:'<path d="m3 10 9-7 9 7v11h-6v-7H9v7H3V10Z"/>',nodes:'<rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6h.1M7 17h.1M12 7h5M12 18h5"/>',apps:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><path d="M14 18h7m-3.5-4v7"/>',subscriptions:'<path d="m12 3 10 5-10 5L2 8l10-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/>',settings:'<path d="m9 3-1 3-3 1-2 4 2 2v4l4 2 3-1 3 1 4-2v-4l2-2-2-4-3-1-1-3H9Z"/><circle cx="12" cy="11" r="3"/>'};
 function call(action,payload={}){return new Promise((resolve,reject)=>{const id=++sequence;pending.set(id,{resolve,reject});Native.post(JSON.stringify({id,action,payload}));setTimeout(()=>{if(pending.has(id)){pending.delete(id);reject(Error('操作等待超时，请稍后查看状态'));}},90000);});}
@@ -22,12 +22,91 @@ function empty(symbol,title,text,actions){return `<div class="empty">${symbol ? 
 function title(name,text){return `<div class="page-title"><div><h1>${name}</h1><div class="muted">${text}</div></div></div>`;}
 function modes(){return `<div class="segments">${Object.entries(modeLabels).map(([k,v])=>button('mode',v,state.settings.mode===k?'active':'',k)).join('')}</div>`;}
 function syncNavIndicator(){const nav=$('#nav'),selected=nav.querySelector('button.active .nav-icon');let indicator=nav.querySelector('.nav-selection-indicator');if(!indicator){indicator=document.createElement('span');indicator.className='nav-selection-indicator';indicator.setAttribute('aria-hidden','true');nav.prepend(indicator);}if(!selected){indicator.style.opacity='0';return;}const r=selected.getBoundingClientRect(),n=nav.getBoundingClientRect();indicator.style.opacity='1';indicator.style.width=r.width+'px';indicator.style.height=r.height+'px';indicator.style.top=(r.top-n.top)+'px';indicator.style.transform='translateX('+(r.left-n.left)+'px)';}
-function render(force=false){if(window.ZyxNodeDragging)return;if(!state)return;document.body.dataset.view=page;ZyxI18n.set(state.settings.language);document.documentElement.dataset.theme=state.dark?'dark':'light';if(!$('#nav').children.length)$('#nav').innerHTML=Object.entries(labels).map(([id,label])=>`<button data-page="${id}" class="${page===id?'active':''}"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${icons[id]}</svg></span>${label}</button>`).join('');$('#nav').querySelectorAll('[data-page]').forEach(button=>{const active=button.dataset.page===page;button.classList.toggle('active',active);if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');});syncNavIndicator();
+// One shared navigation entry, with independent fold state for each list.
+const routeFolds = new Set();
+const routeCounts = {};
+let routeObserver, routeFrame, routeView, routeSchedule;
+window.addEventListener('resize',()=>{if(routeSchedule)routeSchedule()});
+function mountRouteTabs(view, data) {
+  if (routeObserver) routeObserver.disconnect();
+  cancelAnimationFrame(routeFrame);
+  routeSchedule = null;
+  const previous = routeView;
+  routeView = view;
+  if (view !== 'apps' && view !== 'rules') return;
+  const count = data[view].length;
+  if (count > routeCounts[view]) routeFolds.delete(view);
+  routeCounts[view] = count;
+  const mobile = document.getElementById('page-viewport');
+  const main = document.querySelector('main');
+  const scroller = mobile || (/auto|scroll/.test(getComputedStyle(main).overflowY) ? main : document.scrollingElement);
+  if (previous !== view) scroller.scrollTop = 0;
+  const content = document.getElementById('content');
+  const panel = document.createElement('div');
+  panel.className = 'route-panel';
+  panel.id = 'route-panel';
+  const body = document.createElement('div');
+  body.className = 'route-body';
+  for (const child of Array.from(content.children)) {
+    if (!child.classList.contains('glass-page-label')) body.appendChild(child);
+  }
+  panel.appendChild(body);
+  const bar = document.createElement('div');
+  bar.className = 'route-tabs';
+  const sites = view === 'rules';
+  bar.innerHTML = `<button type="button" data-page="apps" aria-pressed="${!sites}"><span>应用分流</span><b>${data.apps.length}</b></button>
+    <button type="button" ${mobile?'data-action="goRules"':'data-page="rules"'} aria-pressed="${sites}"><span>网站分流</span><b>${data.rules.length}</b></button>
+    <button type="button" class="route-fold" aria-controls="route-panel" hidden></button>`;
+  content.appendChild(bar);
+  content.appendChild(panel);
+  const fold = bar.querySelector('.route-fold');
+  function measure() {
+    if (!body.isConnected) return;
+    const root = scroller === document.scrollingElement;
+    const bounds = scroller.getBoundingClientRect();
+    const height = root ? window.innerHeight : scroller.clientHeight;
+    const top = panel.getBoundingClientRect().top - (root ? 0 : bounds.top) + scroller.scrollTop;
+    const reserve = mobile ? document.getElementById('nav').offsetHeight + 12 : 16;
+    const last = body.querySelectorAll('.app-route-row,tbody tr,.route-site');
+    let end = null;
+    for (let i=last.length-1;i>=0;i--) {
+      if (last[i].offsetHeight) { end=last[i]; break; }
+    }
+    const needed = end ? end.getBoundingClientRect().bottom - body.getBoundingClientRect().top : 0;
+    const overflow = !!end && top + needed + reserve > height + 1;
+    if (!overflow) routeFolds.delete(view);
+    const closed = overflow && routeFolds.has(view);
+    panel.classList.toggle('folded', closed);
+    fold.hidden = !overflow;
+    fold.setAttribute('aria-expanded', String(!closed));
+    const label = closed ? '展开' : '收起';
+    if (fold.dataset.label !== label) {
+      fold.dataset.label = label;
+      fold.innerHTML = '<span>'+label+'</span>';
+    }
+  }
+  fold.onclick = () => {
+    if (routeFolds.has(view)) routeFolds.delete(view); else routeFolds.add(view);
+    scroller.scrollTop = 0;
+    measure();
+  };
+  const schedule = () => {if(body.isConnected){cancelAnimationFrame(routeFrame);routeFrame=requestAnimationFrame(measure)}};
+  routeSchedule = schedule;
+  body.addEventListener('input',schedule);
+  if (content.getAnimations) for (const anim of content.getAnimations()) anim.finished.then(schedule,()=>{});
+  if (window.ResizeObserver) {
+    routeObserver = new ResizeObserver(schedule);
+    for (const el of [body,scroller,bar,document.getElementById('nav')]) routeObserver.observe(el);
+  }
+  measure();
+  setTimeout(schedule,300);
+}
+function render(force=false){if(window.ZyxNodeDragging)return;if(!state)return;document.body.dataset.view=page;ZyxI18n.set(state.settings.language);document.documentElement.dataset.theme=state.dark?'dark':'light';if(!$('#nav').children.length)$('#nav').innerHTML=Object.entries(labels).map(([id,label])=>`<button data-page="${id}" class="${page===id?'active':''}"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${icons[id]}</svg></span>${label}</button>`).join('');$('#nav').querySelectorAll('[data-page]').forEach(button=>{const active=button.dataset.page===(page==="rules"?"apps":page);button.classList.toggle('active',active);if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');});syncNavIndicator();
   const key=JSON.stringify({page,nodes:state.nodes,apps:state.apps,selected:state.selected,settings:state.settings,subscriptions:state.subscriptions,rules:state.rules,groups:state.groups,expandedGroups:state.expandedGroups});if(!force&&page!=='home'&&key===renderKey)return;renderKey=key;
-  $('#header-add').hidden=!['home','nodes','apps','subscriptions','rules'].includes(page);$('#content').innerHTML=(page==='home'?'':`<div class="glass-page-label"><div class="glass-kicker">ZIYOUXING / BLUEGLASS</div><h1>${({nodes:'节点管理',apps:'应用分流',subscriptions:'我的订阅',settings:'偏好设置',rules:'网站分流',logs:'运行记录'})[page]||''}</h1></div>`)+({home:home,nodes:nodes,apps:apps,subscriptions:subscriptions,settings:settings,rules:rules,logs:logs}[page]||home)();refreshNodePicker();ZyxGroupWorkflows.sync();ZyxSlidingChoices.sync();if(page==='home'){const power=document.querySelector('.glass-hero .power');if(power)power.style.setProperty('--power-breathe-offset',-((performance.now()-powerClock.since)/1000)+'s');}
+  $('#header-add').hidden=!['home','nodes','apps','subscriptions','rules'].includes(page);$('#content').innerHTML=(page==='home'?'':`<div class="glass-page-label"><div class="glass-kicker">ZIYOUXING / BLUEGLASS</div><h1>${({nodes:'节点管理',apps:'分流',subscriptions:'我的订阅',settings:'偏好设置',rules:'分流',logs:'运行记录'})[page]||''}</h1></div>`)+({home:home,nodes:nodes,apps:apps,subscriptions:subscriptions,settings:settings,rules:rules,logs:logs}[page]||home)();mountRouteTabs(page,state);refreshNodePicker();ZyxGroupWorkflows.sync();ZyxSlidingChoices.sync();if(page==='home'){const power=document.querySelector('.glass-hero .power');if(power)power.style.setProperty('--power-breathe-offset',-((performance.now()-powerClock.since)/1000)+'s');}
 }
 function exitInfoView(info){if(!info||info.pending)return '<span class="exit-location muted tiny">节点出口 · 查询中…</span>';if(info.error)return '<span class="exit-location muted tiny">节点出口 · 暂未获取</span>';const code=/^[A-Z]{2}$/.test(info.countryCode)?info.countryCode.toLowerCase():'';return `<span class="exit-location" title="${esc(info.country)}"><img src="flags/${code}.svg" alt="${esc(info.countryCode)}"><span>${esc(info.ip)}</span></span>`;}
-function home(){const r=state.runtime,phase=powerPhase();if(powerClock.phase!==phase)powerClock={phase,since:performance.now()};const powerLabel=phase==='stopping'?'正在断开…':phase==='pending'?'正在连接…':connected()?'点击断开':'点击连接';return `<div class="glass-kicker">YOUR NETWORK, YOUR WAY</div><div class="glass-hero"><img class="glass-orbit" src="network-orbit.svg" alt=""><div class="glass-hero-copy"><span class="badge ${connected()?'green':''}"><span class="dot"></span>${phase==='stopping'?'正在断开':connected()?'已连接':busy()?'正在连接':'未连接'}</span><h2>${phase==='stopping'?'正在断开，<br>稍候片刻。':phase==='pending'?'正在连接，<br>即将抵达。':connected()?'自由连接，<br>已就绪。':'每一次连接，<br>自由抵达。'}</h2><p>${connected()?esc(r.engine)+' · Android VPN 正在运行':'双内核协同 · 智能分流'}</p><button type="button" class="power power-${phase} ${connected()?'on':''} ${busy()?'busy':''}" data-action="${connected()?'disconnect':'connect'}" aria-label="${phase==='stopping'?'正在断开…':phase==='pending'?'正在连接…':connected()?'断开连接':'连接网络'}" aria-pressed="${connected()}"${busy()?' disabled':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 2v9M6.4 5.7a8 8 0 1 0 11.2 0"/></svg></button><div class="power-caption">${powerLabel}</div></div>${connected()?exitInfoView(r.exitInfo):''}<div class="node-current row" data-action="openNodePicker" role="button" tabindex="0"><div><strong>${esc(nodeName(state.selected))}</strong><small>当前节点 · 点击切换</small></div><span>›</span></div></div>${r.error?`<div class="info error">${esc(r.error)}</div>`:''}<div class="glass-metrics"><div class="card glass-metric"><span class="metric-symbol">↓</span><div><span class="muted">当前下载</span><div class="metric">${bytes(r.down)}<small>/s</small></div><div class="metric-sub">累计 ${bytes(r.download)}</div></div></div><div class="card glass-metric"><span class="metric-symbol mint">↑</span><div><span class="muted">当前上传</span><div class="metric">${bytes(r.up)}<small>/s</small></div><div class="metric-sub">累计 ${bytes(r.upload)}</div></div></div></div><div class="card mode-card"><div class="card-head"><h2>连接模式</h2><span class="badge">${connected()&&Number.isFinite(r.delay)?r.delay+' ms':'智能路由'}</span></div>${modes()}</div><div class="glass-link-card" data-action="goNodes" role="button" tabindex="0"><div><strong>我的节点</strong><small>${state.nodes.length} 个节点 · ${state.subscriptions.length} 个订阅</small></div></div>`;}
+function home(){const r=state.runtime,phase=powerPhase();if(powerClock.phase!==phase)powerClock={phase,since:performance.now()};const powerLabel=phase==='stopping'?'正在断开…':phase==='pending'?'正在连接…':connected()?'点击断开':'点击连接';return `<div class="glass-kicker">YOUR NETWORK, YOUR WAY</div><div class="glass-hero"><img class="glass-orbit" src="network-orbit.svg" alt=""><div class="glass-hero-copy"><span class="badge ${connected()?'green':''}"><span class="dot"></span>${phase==='stopping'?'正在断开':connected()?'已连接':busy()?'正在连接':'未连接'}</span><h2>${phase==='stopping'?'正在断开，<br>稍候片刻。':phase==='pending'?'正在连接，<br>即将抵达。':connected()?'自由连接，<br>已就绪。':'每一次连接，<br>自由抵达。'}</h2><p>${connected()?esc(r.engine)+' · Android VPN 正在运行':'三内核协同 · 智能分流'}</p><button type="button" class="power power-${phase} ${connected()?'on':''} ${busy()?'busy':''}" data-action="${connected()?'disconnect':'connect'}" aria-label="${phase==='stopping'?'正在断开…':phase==='pending'?'正在连接…':connected()?'断开连接':'连接网络'}" aria-pressed="${connected()}"${busy()?' disabled':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 2v9M6.4 5.7a8 8 0 1 0 11.2 0"/></svg></button><div class="power-caption">${powerLabel}</div></div>${connected()?exitInfoView(r.exitInfo):''}<div class="node-current row" data-action="openNodePicker" role="button" tabindex="0"><div><strong>${esc(nodeName(state.selected))}</strong><small>当前节点 · 点击切换</small></div><span>›</span></div></div>${r.error?`<div class="info error">${esc(r.error)}</div>`:''}<div class="glass-metrics"><div class="card glass-metric"><span class="metric-symbol">↓</span><div><span class="muted">当前下载</span><div class="metric">${bytes(r.down)}<small>/s</small></div><div class="metric-sub">累计 ${bytes(r.download)}</div></div></div><div class="card glass-metric"><span class="metric-symbol mint">↑</span><div><span class="muted">当前上传</span><div class="metric">${bytes(r.up)}<small>/s</small></div><div class="metric-sub">累计 ${bytes(r.upload)}</div></div></div></div><div class="card mode-card"><div class="card-head"><h2>连接模式</h2><span class="badge">${connected()&&Number.isFinite(r.delay)?r.delay+' ms':'智能路由'}</span></div>${modes()}</div><div class="glass-link-card" data-action="goNodes" role="button" tabindex="0"><div><strong>我的节点</strong><small>${state.nodes.length} 个节点 · ${state.subscriptions.length} 个订阅</small></div></div>`;}
 function pickerDelay(n){const cached=ZyxNodeTests.latest(n.id),hasDelay=Object.prototype.hasOwnProperty.call(cached,'delay');if(cached.delayPending)return '<span class="picker-delay muted">测试中…</span>';if(cached.delayError||(!hasDelay&&n.lastDelayError))return '<span class="picker-delay nt-failed">延迟失败</span>';const value=hasDelay?cached.delay:n.lastDelay;return typeof value==='number'&&value>=0?'<span class="picker-delay nt-success">'+Math.round(value)+' ms</span>':'<span class="picker-delay muted">未测试</span>';}
 function refreshNodePicker(){const list=document.querySelector('.node-picker-list');if(!list)return;const status=ZyxNodeTests.status();list.querySelectorAll('.node-picker-item').forEach(row=>{const n=state.nodes.find(n=>n.id===row.dataset.pickerId);if(!n)return;row.querySelector('.picker-delay').outerHTML=pickerDelay(n);row.querySelector('[data-action="ntPickerDelay"]').disabled=status.running;});const all=document.querySelector('.picker-toolbar [data-action="ntAllDelay"]'),stop=document.querySelector('.picker-toolbar [data-action="ntCancel"]');if(all)all.disabled=status.running;if(stop)stop.hidden=!status.running;const progress=document.querySelector('.picker-progress');if(progress)progress.textContent=status.running?status.progress:'';}
 let pickerExpanded=new Set();
@@ -39,9 +118,24 @@ function animatePage(previous,next){const view=$('#content');if(!view.animate||w
 function nodeCards(list){return list.map(n=>`<div class="node-swipe-row" data-search="${esc((n.name+n.type+n.source).toLowerCase())}"><button type="button" class="node-share" data-action="shareNode" data-id="${n.id}" hidden aria-label="分享节点 ${esc(n.name)}">分享</button><div class="card node node-selectable compact-node ${n.id===state.selected?'selected':''}" data-node-id="${n.id}" role="button" tabindex="0" aria-pressed="${n.id===state.selected}" aria-label="选择节点 ${esc(n.name)}"><div class="node-content"><div class="node-bottom"><div class="node-heading"><div class="name" title="${esc(n.name)}">${esc(n.name)}</div></div><button type="button" class="node-more" data-action="nodeMenu" data-id="${n.id}" aria-label="节点操作 ${esc(n.name)}">⋯</button></div><div class="node-meta"><span class="node-protocol">${esc(n.type.toUpperCase())}${n.bridgeNodeId?' · 桥接':''}</span>${n.id===state.selected?'<span class="compact-selected">✓</span>':''}<span class="compact-delay">${pickerDelay(n)}</span></div></div></div><button type="button" class="node-delete danger" data-action="deleteNode" data-id="${n.id}" hidden aria-label="删除节点 ${esc(n.name)}">删除</button></div>`).join('');}
 function nodes(){return '<input class="search" placeholder="搜索所有分组中的节点" id="search">'+(state.nodes.length||ZyxGroups.list(state).length>1?ZyxGroups.render(state,nodeCards):`<div class="card">${empty('','还没有节点','',button('import','导入节点','primary')+button('scanQr','扫码导入')+button('manageGroups','管理分组'))}</div>`);}
 
-function apps(){return `<div class="card setting-row" data-action="goRules" role="button" tabindex="0"><div><strong>网站分流</strong><p>按网址屏蔽、直连或走代理</p></div><span class="badge">${state.rules.length} 条 ›</span></div>`+(state.apps.length?state.apps.map(a=>`<div class="card node"><div class="row"><div class="app-name"><div class="app-letter">${esc(a.name[0])}</div><div><strong>${esc(a.name)}</strong><small>${esc(a.package)}</small></div></div>${button('editApp','设置','link',a.id)}</div><div class="node-bottom"><span class="badge">${appModes[a.mode]}</span><span class="muted tiny">${a.nodeId?esc(nodeName(a.nodeId)):'默认节点'}</span>${button('deleteApp','移除','link danger',a.id)}</div></div>`).join(''):`<div class="card">${empty('⊞','按应用选择连接方式','选择手机里已安装的应用。',button('addApp','添加应用','primary'))}</div>`);}
+function appRouteRow(a){
+ const viaNode=a.mode==='smart'||a.mode==='proxy';
+ const target=viaNode&&a.nodeId?nodeName(a.nodeId):a.mode==='direct'?'—':'默认节点';
+ return `<div class="app-route-row">
+   <button type="button" class="app-route-edit" data-action="editApp" data-id="${esc(a.id)}">
+     <strong>${esc(a.name)}</strong><span class="badge">${esc(appModes[a.mode])}</span>
+     <span class="app-route-target">${esc(target)}</span><span class="app-route-settings">设置</span>
+   </button>
+   ${button('deleteApp','移除','link danger',a.id)}
+ </div>`;
+}
+function apps(){
+ return (state.apps.length
+   ?`<div class="card app-routes">${state.apps.map(appRouteRow).join('')}</div>`
+   :`<div class="card">${empty('⊞','按应用选择连接方式','选择手机里已安装的应用。',button('addApp','添加应用','primary'))}</div>`);
+}
 function subscriptions(){return (state.subscriptions.length?state.subscriptions.map(s=>`<div class="card"><div class="row"><h2 data-user-text>${esc(s.name)}</h2><span class="badge">${s.count} 节点</span></div><p class="note">更新于 ${new Date(s.updatedAt).toLocaleString('zh-CN')}</p><div class="node-bottom">${button('updateSubscription','更新订阅','',s.id)}${button('deleteSubscription','删除','link danger',s.id)}</div></div>`).join(''):`<div class="card">${empty('↻','添加第一个订阅','支持常见 Clash YAML、URI 列表和 Base64。',button('addSubscription','添加订阅','primary'))}</div>`)+`<p class="note">首版通过按钮手动更新订阅。导入时仅提取节点，不执行远程脚本或外部控制设置。</p>`;}
-function settings(){return `<div class="card"><form id="local-port-form" class="local-port-form"><div><h3>本地代理端口</h3></div><div class="local-port-controls"><input type="number" name="port" min="1024" max="65535" step="1" value="${state.settings.localPort||20808}" required aria-label="本地代理端口"><button type="submit">保存</button></div></form></div><div class="card compact-preferences"><div class="setting-row"><strong>界面语言</strong><select data-change="language" aria-label="界面语言">${options({'zh-CN':'简体中文','zh-TW':'繁體中文',en:'English'},state.settings.language||'zh-CN')}</select></div><div class="setting-row"><strong>外观主题</strong><select data-change="theme" aria-label="外观主题">${options(themeLabels,state.settings.theme||'light')}</select></div></div><div class="card"><div class="setting-row"><div><strong>连接模式</strong><p>${modeLabels[state.settings.mode]}</p></div></div>${modes()}<div class="setting-row" data-action="goRules"><div><strong>网站分流</strong><p>始终直连、代理或阻止指定网站</p></div><span class="chevron">›</span></div><div class="setting-row" data-action="goLogs"><div><strong>运行记录</strong><p>查看本次连接事件</p></div><span class="chevron">›</span></div></div><div class="card"><h2>自由行 <span class="badge">蓝光版 0.1.1</span></h2><p class="note">Android 10 及以上 · arm64 / x86_64<br>Mihomo 1.19.35 + Xray Android 库 26.12.11</p></div>`;}
+function settings(){return `<div class="card"><form id="local-port-form" class="local-port-form"><div><h3>本地代理端口</h3></div><div class="local-port-controls"><input type="number" name="port" min="1024" max="65535" step="1" value="${state.settings.localPort||20808}" required aria-label="本地代理端口"><button type="submit">保存</button></div></form></div><div class="card compact-preferences"><div class="setting-row"><strong>界面语言</strong><select data-change="language" aria-label="界面语言">${options({'zh-CN':'简体中文','zh-TW':'繁體中文',en:'English'},state.settings.language||'zh-CN')}</select></div><div class="setting-row"><strong>外观主题</strong><select data-change="theme" aria-label="外观主题">${options(themeLabels,state.settings.theme||'light')}</select></div></div><div class="card"><div class="setting-row"><div><strong>连接模式</strong><p>${modeLabels[state.settings.mode]}</p></div></div>${modes()}<div class="setting-row" data-action="goRules"><div><strong>网站分流</strong><p>始终直连、代理或阻止指定网站</p></div><span class="chevron">›</span></div><div class="setting-row" data-action="goLogs"><div><strong>运行记录</strong><p>查看本次连接事件</p></div><span class="chevron">›</span></div></div><div class="card"><h2>自由行 <span class="badge">蓝光版 0.1.1</span></h2><p class="note">Android 10 及以上 · arm64 / x86_64<br>Mihomo 1.19.35 + Xray Android 库 26.12.11 + sing-box 1.14.11</p></div>`;}
 function websiteHost(raw){
  const invalid=()=>{throw Error('请输入有效域名或 HTTP(S) 网址，例如 example.com')};
  const rest=raw.trim().replace(/^https?:\/\//i,'');
@@ -69,7 +163,7 @@ function siteDialog(rule){
 function rules(){
  return `<div class="card"><div class="row"><strong>网站规则 · ${state.rules.length}</strong>${button('addRule','＋ 添加网站','primary')}</div>
  <p>优先匹配更具体的子域名，再按应用分流。已绕过 VPN 的直连应用不受影响。</p></div>`+
- state.rules.map(r=>`<div class="card"><h3 class="site-host">${esc(r.domain)}</h3><div class="row"><span class="badge">${siteModes[r.mode]}</span><div>${button('editRule','编辑','link',r.id)}${button('deleteRule','删除','link danger',r.id)}</div></div></div>`).join('');
+ (state.rules.length?`<div class="card app-routes">${state.rules.map(r=>`<div class="route-site"><strong class="site-host">${esc(r.domain)}</strong><span class="badge">${siteModes[r.mode]}</span>${button('editRule','编辑','link',r.id)}${button('deleteRule','删除','link danger',r.id)}</div>`).join('')}</div>`:'');
 }
 function logs(){return title('运行记录','仅显示本次会话的连接事件。')+`<div class="card logs">${state.runtime.logs.length?state.runtime.logs.slice().reverse().map(l=>`<div class="log">${esc(l)}</div>`).join(''):'暂无运行记录。'}</div>`;}
 function modal(title,html){const d=$('#modal');$('#modal-title').textContent=title;$('#modal-body').innerHTML=html;d.classList.toggle('import-dialog',!!$('#import-form'));ZyxDialogMotion.show(d);}
@@ -109,7 +203,7 @@ let gesture=null,suppressedNode='',suppressUntil=0;
 function hideNodeDelete(){document.querySelectorAll('.node-selectable.delete-open,.node-selectable.share-open').forEach(card=>{card.classList.remove('delete-open','share-open');const row=card.closest('.node-swipe-row');row.classList.remove('dragging');row.style.removeProperty('--action-progress');row.style.removeProperty('--swipe-offset');row.querySelector('.node-delete').hidden=true;row.querySelector('.node-share').hidden=true;});}
 function revealNodeAction(card,kind){hideNodeDelete();card.classList.add(kind==='share'?'share-open':'delete-open');const row=card.closest('.node-swipe-row');row.querySelector(kind==='share'?'.node-share':'.node-delete').hidden=false;row.style.setProperty('--swipe-offset',(kind==='share'?76:-76)+'px');suppressedNode=card.dataset.nodeId;suppressUntil=Date.now()+700;}
 function revealNodeDelete(card){revealNodeAction(card,'delete');}
-function showNodeMenu(card){hideNodeDelete();suppressedNode=card.dataset.nodeId;suppressUntil=Date.now()+1000;const id=card.dataset.nodeId,n=state.nodes.find(n=>n.id===id);modal('节点操作',`<p class="muted" data-user-text>${esc(nodeName(id))}</p><div class="node-options-summary"><span class="badge">${esc(n.type.toUpperCase())}</span><span class="muted" data-user-text>${esc(n.source)}</span></div><div class="field"><label>内核偏好</label>${n.bridgeNodeId?'<span class="badge">桥接出口</span>':`<select aria-label="节点内核" data-change="preference" data-id="${id}">${options({auto:'自动内核',...(n.mihomo?{mihomo:'Mihomo'}:{}),...(n.xray?{xray:'Xray'}:{})},n.preference)}</select>`}</div><div class="node-menu-tests">${ZyxNodeTests.result(id)}${ZyxNodeTests.buttons(id)}</div><div class="node-context-options">${ZyxBridge.button(n)}${button('geMove','编辑分组','',id)}${button('geRename','重命名','',id)}${button('geEdit','编辑节点','',id)}${button('shareNode','分享节点','',id)}${button('deleteNode','删除节点','danger',id)}</div>`);}
+function showNodeMenu(card){hideNodeDelete();suppressedNode=card.dataset.nodeId;suppressUntil=Date.now()+1000;const id=card.dataset.nodeId,n=state.nodes.find(n=>n.id===id);modal('节点操作',`<p class="muted" data-user-text>${esc(nodeName(id))}</p><div class="node-options-summary"><span class="badge">${esc(n.type.toUpperCase())}</span><span class="muted" data-user-text>${esc(n.source)}</span></div><div class="field"><label>内核偏好</label>${n.bridgeNodeId?'<span class="badge">桥接出口</span>':`<select aria-label="节点内核" data-change="preference" data-id="${id}">${options({auto:'自动内核',...(n.mihomo?{mihomo:'Mihomo'}:{}),...(n.xray?{xray:'Xray'}:{}),...(n.singbox?{singbox:'sing-box'}:{})},n.preference)}</select>`}</div><div class="node-menu-tests">${ZyxNodeTests.result(id)}${ZyxNodeTests.buttons(id)}</div><div class="node-context-options">${ZyxBridge.button(n)}${button('geMove','编辑分组','',id)}${button('geRename','重命名','',id)}${button('geEdit','编辑节点','',id)}${button('shareNode','分享节点','',id)}${button('deleteNode','删除节点','danger',id)}</div>`);}
 function shareOptions(id){hideNodeDelete();modal('分享节点',`<p class="muted">${esc(nodeName(id))}</p><div class="node-context-options">${button('nodeQr','二维码','primary',id)}${button('nodeCopy','复制到剪贴板','',id)}</div>`);}
 async function showNodeQr(id){const data=await call('nodeShareData',{id});const image=ZyxShareQr.image(data.text);modal('节点二维码',`<p class="share-node-name">${esc(data.name)}</p><div class="node-qr-image"><img src="${image}" alt="节点二维码"></div><p class="note">使用客户端扫码导入此节点。</p><div class="modal-actions">${button('nodeCopy','复制到剪贴板','',id)}${button('shareNode','返回分享','',id)}</div>`);}
 async function selectCard(card){if(card.dataset.nodeId===state.selected)return;if(busy()){notice('连接正在切换，请稍候');return;}if(card.dataset.selecting)return;card.dataset.selecting='true';try{await call('select',{id:card.dataset.nodeId});}catch(error){notice(error.message);}finally{delete card.dataset.selecting;}}

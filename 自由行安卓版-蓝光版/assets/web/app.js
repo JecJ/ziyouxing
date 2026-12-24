@@ -9,7 +9,7 @@
   let modalData = null;
   let toastTimer;
   let renderKey = "";
-  const labels = { home: "\u9996\u9875", nodes: "\u8282\u70B9", apps: "\u5E94\u7528", subscriptions: "\u8BA2\u9605", settings: "\u8BBE\u7F6E" };
+  const labels = { home: "\u9996\u9875", nodes: "\u8282\u70B9", apps: "\u5206\u6D41", subscriptions: "\u8BA2\u9605", settings: "\u8BBE\u7F6E" };
   const themeLabels = { light: "\u6D45\u8272", dark: "\u6DF1\u8272", system: "\u8DDF\u968F\u7CFB\u7EDF" };
   const modeLabels = { smart: "\u667A\u80FD\u5206\u6D41", global: "\u5168\u5C40\u4EE3\u7406", direct: "\u5168\u90E8\u76F4\u8FDE" };
   const appModes = { default: "\u8DDF\u968F\u9ED8\u8BA4", direct: "\u76F4\u8FDE", proxy: "\u8D70\u4EE3\u7406", smart: "\u667A\u80FD\u5206\u6D41" };
@@ -105,6 +105,99 @@
     indicator.style.top = r.top - n.top + "px";
     indicator.style.transform = "translateX(" + (r.left - n.left) + "px)";
   }
+  const routeFolds = /* @__PURE__ */ new Set();
+  const routeCounts = {};
+  let routeObserver;
+  let routeFrame;
+  let routeView;
+  let routeSchedule;
+  window.addEventListener("resize", () => {
+    if (routeSchedule) routeSchedule();
+  });
+  function mountRouteTabs(view, data) {
+    if (routeObserver) routeObserver.disconnect();
+    cancelAnimationFrame(routeFrame);
+    routeSchedule = null;
+    const previous = routeView;
+    routeView = view;
+    if (view !== "apps" && view !== "rules") return;
+    const count = data[view].length;
+    if (count > routeCounts[view]) routeFolds.delete(view);
+    routeCounts[view] = count;
+    const mobile = document.getElementById("page-viewport");
+    const main = document.querySelector("main");
+    const scroller = mobile || (/auto|scroll/.test(getComputedStyle(main).overflowY) ? main : document.scrollingElement);
+    if (previous !== view) scroller.scrollTop = 0;
+    const content = document.getElementById("content");
+    const panel = document.createElement("div");
+    panel.className = "route-panel";
+    panel.id = "route-panel";
+    const body = document.createElement("div");
+    body.className = "route-body";
+    for (const child of Array.from(content.children)) {
+      if (!child.classList.contains("glass-page-label")) body.appendChild(child);
+    }
+    panel.appendChild(body);
+    const bar = document.createElement("div");
+    bar.className = "route-tabs";
+    const sites = view === "rules";
+    bar.innerHTML = `<button type="button" data-page="apps" aria-pressed="${!sites}"><span>\u5E94\u7528\u5206\u6D41</span><b>${data.apps.length}</b></button>
+    <button type="button" ${mobile ? 'data-action="goRules"' : 'data-page="rules"'} aria-pressed="${sites}"><span>\u7F51\u7AD9\u5206\u6D41</span><b>${data.rules.length}</b></button>
+    <button type="button" class="route-fold" aria-controls="route-panel" hidden></button>`;
+    content.appendChild(bar);
+    content.appendChild(panel);
+    const fold = bar.querySelector(".route-fold");
+    function measure() {
+      if (!body.isConnected) return;
+      const root = scroller === document.scrollingElement;
+      const bounds = scroller.getBoundingClientRect();
+      const height = root ? window.innerHeight : scroller.clientHeight;
+      const top = panel.getBoundingClientRect().top - (root ? 0 : bounds.top) + scroller.scrollTop;
+      const reserve = mobile ? document.getElementById("nav").offsetHeight + 12 : 16;
+      const last = body.querySelectorAll(".app-route-row,tbody tr,.route-site");
+      let end = null;
+      for (let i = last.length - 1; i >= 0; i--) {
+        if (last[i].offsetHeight) {
+          end = last[i];
+          break;
+        }
+      }
+      const needed = end ? end.getBoundingClientRect().bottom - body.getBoundingClientRect().top : 0;
+      const overflow = !!end && top + needed + reserve > height + 1;
+      if (!overflow) routeFolds.delete(view);
+      const closed = overflow && routeFolds.has(view);
+      panel.classList.toggle("folded", closed);
+      fold.hidden = !overflow;
+      fold.setAttribute("aria-expanded", String(!closed));
+      const label = closed ? "\u5C55\u5F00" : "\u6536\u8D77";
+      if (fold.dataset.label !== label) {
+        fold.dataset.label = label;
+        fold.innerHTML = "<span>" + label + "</span>";
+      }
+    }
+    fold.onclick = () => {
+      if (routeFolds.has(view)) routeFolds.delete(view);
+      else routeFolds.add(view);
+      scroller.scrollTop = 0;
+      measure();
+    };
+    const schedule = () => {
+      if (body.isConnected) {
+        cancelAnimationFrame(routeFrame);
+        routeFrame = requestAnimationFrame(measure);
+      }
+    };
+    routeSchedule = schedule;
+    body.addEventListener("input", schedule);
+    if (content.getAnimations) for (const anim of content.getAnimations()) anim.finished.then(schedule, () => {
+    });
+    if (window.ResizeObserver) {
+      routeObserver = new ResizeObserver(schedule);
+      for (const el of [body, scroller, bar, document.getElementById("nav")]) routeObserver.observe(el);
+    }
+    measure();
+    setTimeout(schedule, 300);
+  }
   function render(force = false) {
     if (window.ZyxNodeDragging) return;
     if (!state) return;
@@ -113,7 +206,7 @@
     document.documentElement.dataset.theme = state.dark ? "dark" : "light";
     if (!$("#nav").children.length) $("#nav").innerHTML = Object.entries(labels).map(([id, label]) => `<button data-page="${id}" class="${page === id ? "active" : ""}"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${icons[id]}</svg></span>${label}</button>`).join("");
     $("#nav").querySelectorAll("[data-page]").forEach((button2) => {
-      const active = button2.dataset.page === page;
+      const active = button2.dataset.page === (page === "rules" ? "apps" : page);
       button2.classList.toggle("active", active);
       if (active) button2.setAttribute("aria-current", "page");
       else button2.removeAttribute("aria-current");
@@ -123,7 +216,8 @@
     if (!force && page !== "home" && key === renderKey) return;
     renderKey = key;
     $("#header-add").hidden = !["home", "nodes", "apps", "subscriptions", "rules"].includes(page);
-    $("#content").innerHTML = (page === "home" ? "" : `<div class="glass-page-label"><div class="glass-kicker">ZIYOUXING / BLUEGLASS</div><h1>${{ nodes: "\u8282\u70B9\u7BA1\u7406", apps: "\u5E94\u7528\u5206\u6D41", subscriptions: "\u6211\u7684\u8BA2\u9605", settings: "\u504F\u597D\u8BBE\u7F6E", rules: "\u7F51\u7AD9\u5206\u6D41", logs: "\u8FD0\u884C\u8BB0\u5F55" }[page] || ""}</h1></div>`) + ({ home, nodes, apps, subscriptions, settings, rules, logs }[page] || home)();
+    $("#content").innerHTML = (page === "home" ? "" : `<div class="glass-page-label"><div class="glass-kicker">ZIYOUXING / BLUEGLASS</div><h1>${{ nodes: "\u8282\u70B9\u7BA1\u7406", apps: "\u5206\u6D41", subscriptions: "\u6211\u7684\u8BA2\u9605", settings: "\u504F\u597D\u8BBE\u7F6E", rules: "\u5206\u6D41", logs: "\u8FD0\u884C\u8BB0\u5F55" }[page] || ""}</h1></div>`) + ({ home, nodes, apps, subscriptions, settings, rules, logs }[page] || home)();
+    mountRouteTabs(page, state);
     refreshNodePicker();
     ZyxGroupWorkflows.sync();
     ZyxSlidingChoices.sync();
@@ -142,7 +236,7 @@
     const r = state.runtime, phase = powerPhase();
     if (powerClock.phase !== phase) powerClock = { phase, since: performance.now() };
     const powerLabel = phase === "stopping" ? "\u6B63\u5728\u65AD\u5F00\u2026" : phase === "pending" ? "\u6B63\u5728\u8FDE\u63A5\u2026" : connected() ? "\u70B9\u51FB\u65AD\u5F00" : "\u70B9\u51FB\u8FDE\u63A5";
-    return `<div class="glass-kicker">YOUR NETWORK, YOUR WAY</div><div class="glass-hero"><img class="glass-orbit" src="network-orbit.svg" alt=""><div class="glass-hero-copy"><span class="badge ${connected() ? "green" : ""}"><span class="dot"></span>${phase === "stopping" ? "\u6B63\u5728\u65AD\u5F00" : connected() ? "\u5DF2\u8FDE\u63A5" : busy() ? "\u6B63\u5728\u8FDE\u63A5" : "\u672A\u8FDE\u63A5"}</span><h2>${phase === "stopping" ? "\u6B63\u5728\u65AD\u5F00\uFF0C<br>\u7A0D\u5019\u7247\u523B\u3002" : phase === "pending" ? "\u6B63\u5728\u8FDE\u63A5\uFF0C<br>\u5373\u5C06\u62B5\u8FBE\u3002" : connected() ? "\u81EA\u7531\u8FDE\u63A5\uFF0C<br>\u5DF2\u5C31\u7EEA\u3002" : "\u6BCF\u4E00\u6B21\u8FDE\u63A5\uFF0C<br>\u81EA\u7531\u62B5\u8FBE\u3002"}</h2><p>${connected() ? esc(r.engine) + " \xB7 Android VPN \u6B63\u5728\u8FD0\u884C" : "\u53CC\u5185\u6838\u534F\u540C \xB7 \u667A\u80FD\u5206\u6D41"}</p><button type="button" class="power power-${phase} ${connected() ? "on" : ""} ${busy() ? "busy" : ""}" data-action="${connected() ? "disconnect" : "connect"}" aria-label="${phase === "stopping" ? "\u6B63\u5728\u65AD\u5F00\u2026" : phase === "pending" ? "\u6B63\u5728\u8FDE\u63A5\u2026" : connected() ? "\u65AD\u5F00\u8FDE\u63A5" : "\u8FDE\u63A5\u7F51\u7EDC"}" aria-pressed="${connected()}"${busy() ? " disabled" : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 2v9M6.4 5.7a8 8 0 1 0 11.2 0"/></svg></button><div class="power-caption">${powerLabel}</div></div>${connected() ? exitInfoView(r.exitInfo) : ""}<div class="node-current row" data-action="openNodePicker" role="button" tabindex="0"><div><strong>${esc(nodeName(state.selected))}</strong><small>\u5F53\u524D\u8282\u70B9 \xB7 \u70B9\u51FB\u5207\u6362</small></div><span>\u203A</span></div></div>${r.error ? `<div class="info error">${esc(r.error)}</div>` : ""}<div class="glass-metrics"><div class="card glass-metric"><span class="metric-symbol">\u2193</span><div><span class="muted">\u5F53\u524D\u4E0B\u8F7D</span><div class="metric">${bytes(r.down)}<small>/s</small></div><div class="metric-sub">\u7D2F\u8BA1 ${bytes(r.download)}</div></div></div><div class="card glass-metric"><span class="metric-symbol mint">\u2191</span><div><span class="muted">\u5F53\u524D\u4E0A\u4F20</span><div class="metric">${bytes(r.up)}<small>/s</small></div><div class="metric-sub">\u7D2F\u8BA1 ${bytes(r.upload)}</div></div></div></div><div class="card mode-card"><div class="card-head"><h2>\u8FDE\u63A5\u6A21\u5F0F</h2><span class="badge">${connected() && Number.isFinite(r.delay) ? r.delay + " ms" : "\u667A\u80FD\u8DEF\u7531"}</span></div>${modes()}</div><div class="glass-link-card" data-action="goNodes" role="button" tabindex="0"><div><strong>\u6211\u7684\u8282\u70B9</strong><small>${state.nodes.length} \u4E2A\u8282\u70B9 \xB7 ${state.subscriptions.length} \u4E2A\u8BA2\u9605</small></div></div>`;
+    return `<div class="glass-kicker">YOUR NETWORK, YOUR WAY</div><div class="glass-hero"><img class="glass-orbit" src="network-orbit.svg" alt=""><div class="glass-hero-copy"><span class="badge ${connected() ? "green" : ""}"><span class="dot"></span>${phase === "stopping" ? "\u6B63\u5728\u65AD\u5F00" : connected() ? "\u5DF2\u8FDE\u63A5" : busy() ? "\u6B63\u5728\u8FDE\u63A5" : "\u672A\u8FDE\u63A5"}</span><h2>${phase === "stopping" ? "\u6B63\u5728\u65AD\u5F00\uFF0C<br>\u7A0D\u5019\u7247\u523B\u3002" : phase === "pending" ? "\u6B63\u5728\u8FDE\u63A5\uFF0C<br>\u5373\u5C06\u62B5\u8FBE\u3002" : connected() ? "\u81EA\u7531\u8FDE\u63A5\uFF0C<br>\u5DF2\u5C31\u7EEA\u3002" : "\u6BCF\u4E00\u6B21\u8FDE\u63A5\uFF0C<br>\u81EA\u7531\u62B5\u8FBE\u3002"}</h2><p>${connected() ? esc(r.engine) + " \xB7 Android VPN \u6B63\u5728\u8FD0\u884C" : "\u4E09\u5185\u6838\u534F\u540C \xB7 \u667A\u80FD\u5206\u6D41"}</p><button type="button" class="power power-${phase} ${connected() ? "on" : ""} ${busy() ? "busy" : ""}" data-action="${connected() ? "disconnect" : "connect"}" aria-label="${phase === "stopping" ? "\u6B63\u5728\u65AD\u5F00\u2026" : phase === "pending" ? "\u6B63\u5728\u8FDE\u63A5\u2026" : connected() ? "\u65AD\u5F00\u8FDE\u63A5" : "\u8FDE\u63A5\u7F51\u7EDC"}" aria-pressed="${connected()}"${busy() ? " disabled" : ""}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 2v9M6.4 5.7a8 8 0 1 0 11.2 0"/></svg></button><div class="power-caption">${powerLabel}</div></div>${connected() ? exitInfoView(r.exitInfo) : ""}<div class="node-current row" data-action="openNodePicker" role="button" tabindex="0"><div><strong>${esc(nodeName(state.selected))}</strong><small>\u5F53\u524D\u8282\u70B9 \xB7 \u70B9\u51FB\u5207\u6362</small></div><span>\u203A</span></div></div>${r.error ? `<div class="info error">${esc(r.error)}</div>` : ""}<div class="glass-metrics"><div class="card glass-metric"><span class="metric-symbol">\u2193</span><div><span class="muted">\u5F53\u524D\u4E0B\u8F7D</span><div class="metric">${bytes(r.down)}<small>/s</small></div><div class="metric-sub">\u7D2F\u8BA1 ${bytes(r.download)}</div></div></div><div class="card glass-metric"><span class="metric-symbol mint">\u2191</span><div><span class="muted">\u5F53\u524D\u4E0A\u4F20</span><div class="metric">${bytes(r.up)}<small>/s</small></div><div class="metric-sub">\u7D2F\u8BA1 ${bytes(r.upload)}</div></div></div></div><div class="card mode-card"><div class="card-head"><h2>\u8FDE\u63A5\u6A21\u5F0F</h2><span class="badge">${connected() && Number.isFinite(r.delay) ? r.delay + " ms" : "\u667A\u80FD\u8DEF\u7531"}</span></div>${modes()}</div><div class="glass-link-card" data-action="goNodes" role="button" tabindex="0"><div><strong>\u6211\u7684\u8282\u70B9</strong><small>${state.nodes.length} \u4E2A\u8282\u70B9 \xB7 ${state.subscriptions.length} \u4E2A\u8BA2\u9605</small></div></div>`;
   }
   function pickerDelay(n) {
     const cached = ZyxNodeTests.latest(n.id), hasDelay = Object.prototype.hasOwnProperty.call(cached, "delay");
@@ -210,14 +304,25 @@
   function nodes() {
     return '<input class="search" placeholder="\u641C\u7D22\u6240\u6709\u5206\u7EC4\u4E2D\u7684\u8282\u70B9" id="search">' + (state.nodes.length || ZyxGroups.list(state).length > 1 ? ZyxGroups.render(state, nodeCards) : `<div class="card">${empty("", "\u8FD8\u6CA1\u6709\u8282\u70B9", "", button("import", "\u5BFC\u5165\u8282\u70B9", "primary") + button("scanQr", "\u626B\u7801\u5BFC\u5165") + button("manageGroups", "\u7BA1\u7406\u5206\u7EC4"))}</div>`);
   }
+  function appRouteRow(a) {
+    const viaNode = a.mode === "smart" || a.mode === "proxy";
+    const target = viaNode && a.nodeId ? nodeName(a.nodeId) : a.mode === "direct" ? "\u2014" : "\u9ED8\u8BA4\u8282\u70B9";
+    return `<div class="app-route-row">
+   <button type="button" class="app-route-edit" data-action="editApp" data-id="${esc(a.id)}">
+     <strong>${esc(a.name)}</strong><span class="badge">${esc(appModes[a.mode])}</span>
+     <span class="app-route-target">${esc(target)}</span><span class="app-route-settings">\u8BBE\u7F6E</span>
+   </button>
+   ${button("deleteApp", "\u79FB\u9664", "link danger", a.id)}
+ </div>`;
+  }
   function apps() {
-    return `<div class="card setting-row" data-action="goRules" role="button" tabindex="0"><div><strong>\u7F51\u7AD9\u5206\u6D41</strong><p>\u6309\u7F51\u5740\u5C4F\u853D\u3001\u76F4\u8FDE\u6216\u8D70\u4EE3\u7406</p></div><span class="badge">${state.rules.length} \u6761 \u203A</span></div>` + (state.apps.length ? state.apps.map((a) => `<div class="card node"><div class="row"><div class="app-name"><div class="app-letter">${esc(a.name[0])}</div><div><strong>${esc(a.name)}</strong><small>${esc(a.package)}</small></div></div>${button("editApp", "\u8BBE\u7F6E", "link", a.id)}</div><div class="node-bottom"><span class="badge">${appModes[a.mode]}</span><span class="muted tiny">${a.nodeId ? esc(nodeName(a.nodeId)) : "\u9ED8\u8BA4\u8282\u70B9"}</span>${button("deleteApp", "\u79FB\u9664", "link danger", a.id)}</div></div>`).join("") : `<div class="card">${empty("\u229E", "\u6309\u5E94\u7528\u9009\u62E9\u8FDE\u63A5\u65B9\u5F0F", "\u9009\u62E9\u624B\u673A\u91CC\u5DF2\u5B89\u88C5\u7684\u5E94\u7528\u3002", button("addApp", "\u6DFB\u52A0\u5E94\u7528", "primary"))}</div>`);
+    return state.apps.length ? `<div class="card app-routes">${state.apps.map(appRouteRow).join("")}</div>` : `<div class="card">${empty("\u229E", "\u6309\u5E94\u7528\u9009\u62E9\u8FDE\u63A5\u65B9\u5F0F", "\u9009\u62E9\u624B\u673A\u91CC\u5DF2\u5B89\u88C5\u7684\u5E94\u7528\u3002", button("addApp", "\u6DFB\u52A0\u5E94\u7528", "primary"))}</div>`;
   }
   function subscriptions() {
     return (state.subscriptions.length ? state.subscriptions.map((s) => `<div class="card"><div class="row"><h2 data-user-text>${esc(s.name)}</h2><span class="badge">${s.count} \u8282\u70B9</span></div><p class="note">\u66F4\u65B0\u4E8E ${new Date(s.updatedAt).toLocaleString("zh-CN")}</p><div class="node-bottom">${button("updateSubscription", "\u66F4\u65B0\u8BA2\u9605", "", s.id)}${button("deleteSubscription", "\u5220\u9664", "link danger", s.id)}</div></div>`).join("") : `<div class="card">${empty("\u21BB", "\u6DFB\u52A0\u7B2C\u4E00\u4E2A\u8BA2\u9605", "\u652F\u6301\u5E38\u89C1 Clash YAML\u3001URI \u5217\u8868\u548C Base64\u3002", button("addSubscription", "\u6DFB\u52A0\u8BA2\u9605", "primary"))}</div>`) + `<p class="note">\u9996\u7248\u901A\u8FC7\u6309\u94AE\u624B\u52A8\u66F4\u65B0\u8BA2\u9605\u3002\u5BFC\u5165\u65F6\u4EC5\u63D0\u53D6\u8282\u70B9\uFF0C\u4E0D\u6267\u884C\u8FDC\u7A0B\u811A\u672C\u6216\u5916\u90E8\u63A7\u5236\u8BBE\u7F6E\u3002</p>`;
   }
   function settings() {
-    return `<div class="card"><form id="local-port-form" class="local-port-form"><div><h3>\u672C\u5730\u4EE3\u7406\u7AEF\u53E3</h3></div><div class="local-port-controls"><input type="number" name="port" min="1024" max="65535" step="1" value="${state.settings.localPort || 20808}" required aria-label="\u672C\u5730\u4EE3\u7406\u7AEF\u53E3"><button type="submit">\u4FDD\u5B58</button></div></form></div><div class="card compact-preferences"><div class="setting-row"><strong>\u754C\u9762\u8BED\u8A00</strong><select data-change="language" aria-label="\u754C\u9762\u8BED\u8A00">${options({ "zh-CN": "\u7B80\u4F53\u4E2D\u6587", "zh-TW": "\u7E41\u9AD4\u4E2D\u6587", en: "English" }, state.settings.language || "zh-CN")}</select></div><div class="setting-row"><strong>\u5916\u89C2\u4E3B\u9898</strong><select data-change="theme" aria-label="\u5916\u89C2\u4E3B\u9898">${options(themeLabels, state.settings.theme || "light")}</select></div></div><div class="card"><div class="setting-row"><div><strong>\u8FDE\u63A5\u6A21\u5F0F</strong><p>${modeLabels[state.settings.mode]}</p></div></div>${modes()}<div class="setting-row" data-action="goRules"><div><strong>\u7F51\u7AD9\u5206\u6D41</strong><p>\u59CB\u7EC8\u76F4\u8FDE\u3001\u4EE3\u7406\u6216\u963B\u6B62\u6307\u5B9A\u7F51\u7AD9</p></div><span class="chevron">\u203A</span></div><div class="setting-row" data-action="goLogs"><div><strong>\u8FD0\u884C\u8BB0\u5F55</strong><p>\u67E5\u770B\u672C\u6B21\u8FDE\u63A5\u4E8B\u4EF6</p></div><span class="chevron">\u203A</span></div></div><div class="card"><h2>\u81EA\u7531\u884C <span class="badge">\u84DD\u5149\u7248 0.1.1</span></h2><p class="note">Android 10 \u53CA\u4EE5\u4E0A \xB7 arm64 / x86_64<br>Mihomo 1.19.35 + Xray Android \u5E93 26.12.11</p></div>`;
+    return `<div class="card"><form id="local-port-form" class="local-port-form"><div><h3>\u672C\u5730\u4EE3\u7406\u7AEF\u53E3</h3></div><div class="local-port-controls"><input type="number" name="port" min="1024" max="65535" step="1" value="${state.settings.localPort || 20808}" required aria-label="\u672C\u5730\u4EE3\u7406\u7AEF\u53E3"><button type="submit">\u4FDD\u5B58</button></div></form></div><div class="card compact-preferences"><div class="setting-row"><strong>\u754C\u9762\u8BED\u8A00</strong><select data-change="language" aria-label="\u754C\u9762\u8BED\u8A00">${options({ "zh-CN": "\u7B80\u4F53\u4E2D\u6587", "zh-TW": "\u7E41\u9AD4\u4E2D\u6587", en: "English" }, state.settings.language || "zh-CN")}</select></div><div class="setting-row"><strong>\u5916\u89C2\u4E3B\u9898</strong><select data-change="theme" aria-label="\u5916\u89C2\u4E3B\u9898">${options(themeLabels, state.settings.theme || "light")}</select></div></div><div class="card"><div class="setting-row"><div><strong>\u8FDE\u63A5\u6A21\u5F0F</strong><p>${modeLabels[state.settings.mode]}</p></div></div>${modes()}<div class="setting-row" data-action="goRules"><div><strong>\u7F51\u7AD9\u5206\u6D41</strong><p>\u59CB\u7EC8\u76F4\u8FDE\u3001\u4EE3\u7406\u6216\u963B\u6B62\u6307\u5B9A\u7F51\u7AD9</p></div><span class="chevron">\u203A</span></div><div class="setting-row" data-action="goLogs"><div><strong>\u8FD0\u884C\u8BB0\u5F55</strong><p>\u67E5\u770B\u672C\u6B21\u8FDE\u63A5\u4E8B\u4EF6</p></div><span class="chevron">\u203A</span></div></div><div class="card"><h2>\u81EA\u7531\u884C <span class="badge">\u84DD\u5149\u7248 0.1.1</span></h2><p class="note">Android 10 \u53CA\u4EE5\u4E0A \xB7 arm64 / x86_64<br>Mihomo 1.19.35 + Xray Android \u5E93 26.12.11 + sing-box 1.14.11</p></div>`;
   }
   function websiteHost(raw) {
     const invalid = () => {
@@ -260,7 +365,7 @@
   }
   function rules() {
     return `<div class="card"><div class="row"><strong>\u7F51\u7AD9\u89C4\u5219 \xB7 ${state.rules.length}</strong>${button("addRule", "\uFF0B \u6DFB\u52A0\u7F51\u7AD9", "primary")}</div>
- <p>\u4F18\u5148\u5339\u914D\u66F4\u5177\u4F53\u7684\u5B50\u57DF\u540D\uFF0C\u518D\u6309\u5E94\u7528\u5206\u6D41\u3002\u5DF2\u7ED5\u8FC7 VPN \u7684\u76F4\u8FDE\u5E94\u7528\u4E0D\u53D7\u5F71\u54CD\u3002</p></div>` + state.rules.map((r) => `<div class="card"><h3 class="site-host">${esc(r.domain)}</h3><div class="row"><span class="badge">${siteModes[r.mode]}</span><div>${button("editRule", "\u7F16\u8F91", "link", r.id)}${button("deleteRule", "\u5220\u9664", "link danger", r.id)}</div></div></div>`).join("");
+ <p>\u4F18\u5148\u5339\u914D\u66F4\u5177\u4F53\u7684\u5B50\u57DF\u540D\uFF0C\u518D\u6309\u5E94\u7528\u5206\u6D41\u3002\u5DF2\u7ED5\u8FC7 VPN \u7684\u76F4\u8FDE\u5E94\u7528\u4E0D\u53D7\u5F71\u54CD\u3002</p></div>` + (state.rules.length ? `<div class="card app-routes">${state.rules.map((r) => `<div class="route-site"><strong class="site-host">${esc(r.domain)}</strong><span class="badge">${siteModes[r.mode]}</span>${button("editRule", "\u7F16\u8F91", "link", r.id)}${button("deleteRule", "\u5220\u9664", "link danger", r.id)}</div>`).join("")}</div>` : "");
   }
   function logs() {
     return title("\u8FD0\u884C\u8BB0\u5F55", "\u4EC5\u663E\u793A\u672C\u6B21\u4F1A\u8BDD\u7684\u8FDE\u63A5\u4E8B\u4EF6\u3002") + `<div class="card logs">${state.runtime.logs.length ? state.runtime.logs.slice().reverse().map((l) => `<div class="log">${esc(l)}</div>`).join("") : "\u6682\u65E0\u8FD0\u884C\u8BB0\u5F55\u3002"}</div>`;
@@ -489,7 +594,7 @@
     suppressedNode = card.dataset.nodeId;
     suppressUntil = Date.now() + 1e3;
     const id = card.dataset.nodeId, n = state.nodes.find((n2) => n2.id === id);
-    modal("\u8282\u70B9\u64CD\u4F5C", `<p class="muted" data-user-text>${esc(nodeName(id))}</p><div class="node-options-summary"><span class="badge">${esc(n.type.toUpperCase())}</span><span class="muted" data-user-text>${esc(n.source)}</span></div><div class="field"><label>\u5185\u6838\u504F\u597D</label>${n.bridgeNodeId ? '<span class="badge">\u6865\u63A5\u51FA\u53E3</span>' : `<select aria-label="\u8282\u70B9\u5185\u6838" data-change="preference" data-id="${id}">${options({ auto: "\u81EA\u52A8\u5185\u6838", ...n.mihomo ? { mihomo: "Mihomo" } : {}, ...n.xray ? { xray: "Xray" } : {} }, n.preference)}</select>`}</div><div class="node-menu-tests">${ZyxNodeTests.result(id)}${ZyxNodeTests.buttons(id)}</div><div class="node-context-options">${ZyxBridge.button(n)}${button("geMove", "\u7F16\u8F91\u5206\u7EC4", "", id)}${button("geRename", "\u91CD\u547D\u540D", "", id)}${button("geEdit", "\u7F16\u8F91\u8282\u70B9", "", id)}${button("shareNode", "\u5206\u4EAB\u8282\u70B9", "", id)}${button("deleteNode", "\u5220\u9664\u8282\u70B9", "danger", id)}</div>`);
+    modal("\u8282\u70B9\u64CD\u4F5C", `<p class="muted" data-user-text>${esc(nodeName(id))}</p><div class="node-options-summary"><span class="badge">${esc(n.type.toUpperCase())}</span><span class="muted" data-user-text>${esc(n.source)}</span></div><div class="field"><label>\u5185\u6838\u504F\u597D</label>${n.bridgeNodeId ? '<span class="badge">\u6865\u63A5\u51FA\u53E3</span>' : `<select aria-label="\u8282\u70B9\u5185\u6838" data-change="preference" data-id="${id}">${options({ auto: "\u81EA\u52A8\u5185\u6838", ...n.mihomo ? { mihomo: "Mihomo" } : {}, ...n.xray ? { xray: "Xray" } : {}, ...n.singbox ? { singbox: "sing-box" } : {} }, n.preference)}</select>`}</div><div class="node-menu-tests">${ZyxNodeTests.result(id)}${ZyxNodeTests.buttons(id)}</div><div class="node-context-options">${ZyxBridge.button(n)}${button("geMove", "\u7F16\u8F91\u5206\u7EC4", "", id)}${button("geRename", "\u91CD\u547D\u540D", "", id)}${button("geEdit", "\u7F16\u8F91\u8282\u70B9", "", id)}${button("shareNode", "\u5206\u4EAB\u8282\u70B9", "", id)}${button("deleteNode", "\u5220\u9664\u8282\u70B9", "danger", id)}</div>`);
   }
   function shareOptions(id) {
     hideNodeDelete();

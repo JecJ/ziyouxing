@@ -23,7 +23,13 @@ class Runtime {
     const cores=platform.corePaths(this.resourceDir);
     await exec(cores.mihomo,['-t','-d',this.dir,'-f',mfile],{windowsHide:true,timeout:20000});
     if(config.xray){await fs.writeFile(xfile,JSON.stringify(config.xray),{mode:0o600});await exec(cores.xray,['run','-test','-c',xfile],{windowsHide:true,timeout:20000,env:{...process.env,XRAY_LOCATION_ASSET:this.resourceDir}});}
-    return {mfile,xfile};
+    const sfile=path.join(this.dir,'sing-box.json');
+    if(config.singbox){
+      await fs.writeFile(sfile,JSON.stringify(config.singbox),{mode:0o600});
+      try{await exec(path.join(this.resourceDir,process.platform==='darwin'?'sing-box':'sing-box.exe'),['check','-c',sfile],{windowsHide:true,timeout:20000});}
+      catch{throw Error('sing-box 配置校验失败，请检查节点参数或内核文件');}
+    }else await fs.rm(sfile,{force:true});
+    return {mfile,xfile,sfile};
   }
   child(file,args){
     const c=spawn(file,args,{windowsHide:true,env:{...process.env,XRAY_LOCATION_ASSET:this.resourceDir},stdio:['ignore','pipe','pipe']});
@@ -61,6 +67,11 @@ class Runtime {
       await fs.writeFile(this.childrenFile,JSON.stringify([child.pid].filter(Boolean)));
       await this.waitListener(config.xray.inbounds.at(-1).port,child);
     }
+    if(config.singbox){
+      const child=this.child(corePaths.singbox,['run','-c',files.sfile]);
+      await fs.writeFile(this.childrenFile,JSON.stringify(this.children.map(c=>c.pid).filter(Boolean)));
+      await this.waitListener(config.singbox.inbounds.at(-1).listen_port,child);
+    }
     const primary=this.child(corePaths.mihomo,['-d',this.dir,'-f',files.mfile]);await fs.writeFile(this.childrenFile,JSON.stringify(this.children.map(c=>c.pid).filter(Boolean)));
     await this.waitListener(this.ports.mixed,primary);
     if(this.ports.geo)await this.waitListener(this.ports.geo,primary);
@@ -95,13 +106,8 @@ class Runtime {
       this.token=crypto.randomBytes(24).toString('hex');
       // Xray bridges use one contiguous local range; core validation catches conflicts before system changes.
       this.ports={mixed:state.settings.localPort||57700,api:await freePort(),dns:await freePort(),geo:await freePort(),bridge:32000+crypto.randomInt(10000)};
-      await this.checkLocalPort(this.ports.mixed);await this.launch(state);
-      const selected=transportNode(state);
-      try{this.delay=await this.probe(state.selected);}catch(error){
-        if(selected.preference==='auto'&&selected.mihomo&&canXray(selected)){
-          this.log('默认连接未通过，尝试 Xray 兼容连接');await this.killCores();this.overrides[selected.id]='xray';await this.launch(state);this.delay=await this.probe(state.selected);
-        }else throw error;
-      }
+      await this.checkLocalPort(this.ports.mixed);
+      this.delay=await require('./singbox.cjs').launchMatching(this,state,transportNode(state),()=>this.probe(state.selected));
       if(state.settings.systemProxy&&platform.isMac){await macProxy.enable(this.backup,this.ports.mixed);}
       else if(state.settings.systemProxy){const previous=(await this.ps('read')).stdout.trim();JSON.parse(previous);await fs.writeFile(this.backup,previous,{mode:0o600});await this.ps('set',['-Port',String(this.ports.mixed)]);}
       this.status='connected';this.failures=0;this.connectedAt=Date.now();this.log('连接测试通过 · '+this.mapping[state.selected].engine);
@@ -153,7 +159,7 @@ class Runtime {
       if(this.failures===1||this.failures%5===0)this.log('测试地址暂未响应，保留当前连接并继续复查');
     }finally{this.healthChecking=false;this.onChange?.();}
   }
-  async cleanup(){this.exitGeneration++;this.exitInfo=null;clearInterval(this.timer);clearInterval(this.health);await this.recover();await this.killCores();this.transfer={up:0,down:0,uploadTotal:0,downloadTotal:0};this.lastPoll=0;this.retried=false;for(const f of ['mihomo.yaml','xray.json'])await fs.rm(path.join(this.dir,f),{force:true});}
+  async cleanup(){this.exitGeneration++;this.exitInfo=null;clearInterval(this.timer);clearInterval(this.health);await this.recover();await this.killCores();this.transfer={up:0,down:0,uploadTotal:0,downloadTotal:0};this.lastPoll=0;this.retried=false;for(const f of ['mihomo.yaml','xray.json','sing-box.json'])await fs.rm(path.join(this.dir,f),{force:true});}
   async stop(){if(this.busy)throw Error('正在处理连接，请稍候');this.busy=true;try{await this.cleanup();this.status='stopped';this.log('已断开连接');}finally{this.busy=false;this.onChange?.();}}
   snapshot(){return {exitInfo:this.exitInfo,status:this.status,busy:this.busy,lastError:this.lastError,delay:this.delay,connectedAt:this.connectedAt,mapping:this.mapping,ports:this.status==='connected'?{mixed:this.ports.mixed}:null,transfer:this.transfer,logs:this.logs};}
 }

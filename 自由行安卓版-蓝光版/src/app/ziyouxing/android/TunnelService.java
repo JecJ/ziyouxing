@@ -21,7 +21,7 @@ public final class TunnelService extends VpnService {
   private static volatile long delay=0,up=0,down=0,upload=0,download=0;
   private static final ArrayDeque<String> logs=new ArrayDeque<>();
   private final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
-  private CoreController core;private Process mihomo;private ParcelFileDescriptor tun;
+  private CoreController core;private Process mihomo,singbox;private ParcelFileDescriptor tun;
   private volatile boolean desired=false;private JSONObject live;private Configuration.Built built;private Map<String,String> overrides=new HashMap<>();private int healthTick=0,failures=0;private long lastRecovery=-60000L;
   public static synchronized JSONObject status()throws JSONException{return obj("exitInfo",exitInfo==null?JSONObject.NULL:exitInfo,"status",phase,"engine",engine,"error",error,"delay",delay,"up",up,"down",down,"upload",upload,"download",download,"logs",new JSONArray(logs));}
   private void update(String message){synchronized(TunnelService.class){if(message!=null&&!message.isEmpty()){logs.addLast(message);while(logs.size()>30)logs.removeFirst();}}sendBroadcast(new Intent(CHANGED).setPackage(getPackageName()));if(!phase.equals("stopped"))notifyState();}
@@ -42,7 +42,27 @@ public final class TunnelService extends VpnService {
     desired=true;phase="starting";error="";lastRecovery=-60000L;startForeground(1,notification());update(null);
     worker.execute(()->{cleanup();overrides.clear();connect(true);});return START_NOT_STICKY;
   }
-  private void assets()throws Exception{File dir=new File(getFilesDir(),"core");if(!dir.exists()&&!dir.mkdirs())throw new Exception("无法创建内核目录");for(String f:new String[]{"geoip.dat","geosite.dat"}){File dest=new File(dir,f);if(!dest.exists())try(InputStream in=getAssets().open(f);OutputStream out=new FileOutputStream(dest)){byte[] bytes=new byte[32768];for(int n;(n=in.read(bytes))>=0;)out.write(bytes,0,n);}}Libv2ray.initCoreEnv(dir.getAbsolutePath(),"");}
+  private void assets() throws Exception {
+    File dir=new File(getFilesDir(),"core");
+    if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("无法创建内核目录");
+    long update=getPackageManager().getPackageInfo(getPackageName(),0).lastUpdateTime;
+    SharedPreferences prefs=getSharedPreferences("routing-assets",MODE_PRIVATE);
+    boolean changed=prefs.getLong("updated",-1)!=update;
+    for(String name:new String[]{"geoip.dat","geosite.dat"}){
+      File dest=new File(dir,name);
+      if(!changed&&dest.length()>0)continue;
+      File tmp=File.createTempFile(name,".tmp",dir);
+      try{
+        try(InputStream in=getAssets().open(name);OutputStream out=new FileOutputStream(tmp)){
+          byte[] buffer=new byte[32768];
+          for(int n;(n=in.read(buffer))!=-1;)out.write(buffer,0,n);
+        }
+        if(tmp.length()==0||!tmp.renameTo(dest))throw new IOException("分流数据更新失败");
+      }finally{if(tmp.exists())tmp.delete();}
+    }
+    if(changed)prefs.edit().putLong("updated",update).apply();
+    Libv2ray.initCoreEnv(dir.getAbsolutePath(),"");
+  }
   private void startMihomo(Configuration.Built config)throws Exception{
     if(config.mihomo==null)return;File dir=new File(getFilesDir(),"core"),file=new File(dir,"mihomo.json");try(FileOutputStream out=new FileOutputStream(file)){out.write(config.mihomo.toString().getBytes(StandardCharsets.UTF_8));}
     String executable=getApplicationInfo().nativeLibraryDir+"/libmihomo.so";
@@ -58,12 +78,32 @@ public final class TunnelService extends VpnService {
     try{
       live=Store.snapshot(this);
       JSONArray refreshed=new JSONArray();JSONArray storedApps=live.getJSONArray("apps");for(int i=0;i<storedApps.length();i++){JSONObject a=storedApps.getJSONObject(i);try{a.put("uid",getPackageManager().getApplicationInfo(a.getString("package"),0).uid);refreshed.put(a);}catch(android.content.pm.PackageManager.NameNotFoundException ignored){}}
-      live.put("apps",refreshed);assets();JSONObject node=NodeBridge.transport(live);built=Configuration.build(live,false,overrides);startMihomo(built);
-      try{delay=Libv2ray.measureOutboundDelay(built.xray.toString(),"https://www.gstatic.com/generate_204");}
-      catch(Exception first){
-        if(fallback&&node.optString("preference","auto").equals("auto")&&node.has("mihomo")&&Profiles.canXray(node)){
-          cleanup();String old=built.engines.get(node.getString("id"));overrides.put(node.getString("id"),old.equals("mihomo")?"xray":"mihomo");update("默认连接未通过，尝试兼容内核");built=Configuration.build(live,false,overrides);startMihomo(built);delay=Libv2ray.measureOutboundDelay(built.xray.toString(),"https://www.gstatic.com/generate_204");
-        }else throw new Exception("节点连接测试失败，请检查网络和节点配置");
+      live.put("apps",refreshed);assets();JSONObject node=NodeBridge.transport(live);
+      String secret=UUID.randomUUID().toString();
+      List<String> order=new ArrayList<>(SingBox.candidates(node));
+      String id=node.getString("id"),last=overrides.get(id);
+      if(last!=null&&order.remove(last))order.add(0,last);
+      if(order.isEmpty())throw new Exception("没有兼容内核");
+      for(int i=0;i<order.size();i++){
+        if(!desired)throw new Exception("连接已取消");
+        String choice=order.get(i);
+        overrides.put(id,choice);
+        if(i>0)update("尝试兼容内核 · "+choice);
+        try{
+          built=Configuration.build(live,false,overrides,secret);
+          startMihomo(built);
+          if(built.singbox!=null)singbox=SingBoxProcess.start(this,new File(getFilesDir(),"core"),built.singbox);
+          boolean ok=false;
+          for(String url:new String[]{"https://www.gstatic.com/generate_204","https://cp.cloudflare.com/generate_204"}){
+            if(!desired)break;
+            try{delay=Libv2ray.measureOutboundDelay(built.xray.toString(),url);if(delay>=0){ok=true;break;}}catch(Exception ignored){}
+          }
+          if(!ok)throw new Exception("节点连接测试失败，请检查网络和节点配置");
+          break;
+        }catch(Exception failure){
+          cleanup();
+          if(!fallback||i+1==order.size()||!desired)throw failure;
+        }
       }
       if(!desired)throw new Exception("连接已取消");
       Builder builder=new Builder().setSession("自由行").setMtu(1500).addAddress("172.30.66.1",30).addAddress("fd66:66::1",126).addRoute("0.0.0.0",0).addRoute("::",0).addDnsServer("1.1.1.1").setBlocking(false).setMetered(false);
@@ -74,13 +114,13 @@ public final class TunnelService extends VpnService {
       builder.setConfigureIntent(PendingIntent.getActivity(this,2,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE));tun=builder.establish();if(tun==null)throw new Exception("VPN 授权已失效，请重新授权");
       core=Libv2ray.newCoreController(new CoreCallbackHandler(){public long startup(){return 0;}public long shutdown(){return 0;}public long onEmitStatus(long code,String message){return 0;}});
       core.registerProcessFinder((network,src,srcPort,dest,destPort)->{try{ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);return cm.getConnectionOwnerUid(network.equals("udp")?OsConstants.IPPROTO_UDP:OsConstants.IPPROTO_TCP,new InetSocketAddress(InetAddress.getByName(src),(int)srcPort),new InetSocketAddress(InetAddress.getByName(dest),(int)destPort));}catch(Exception e){return -1;}});
-      built=Configuration.build(live,true,overrides);core.startLoop(built.xray.toString(),tun.getFd());
-      if(!core.getIsRunning()||!desired)throw new Exception("VPN 启动未完成");engine=built.engines.get(node.getString("id")).equals("mihomo")?"Mihomo":"Xray";phase="connected";failures=0;healthTick=0;upload=download=up=down=0;update("VPN 已启动 · "+engine);lookupExit();
+      built=Configuration.build(live,true,overrides,secret);core.startLoop(built.xray.toString(),tun.getFd());
+      if(!core.getIsRunning()||!desired)throw new Exception("VPN 启动未完成");engine=built.engines.get(id).equals("singbox")?"sing-box":built.engines.get(id).equals("mihomo")?"Mihomo":"Xray";phase="connected";failures=0;healthTick=0;upload=download=up=down=0;update("VPN 已启动 · "+engine);lookupExit();
     }catch(Throwable e){error=safeError(e);desired=false;cleanup();phase="stopped";update(error);stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
   }
   private void lookupExit(){final long generation=++exitGeneration;final int port=built.exitInfoPort;try{exitInfo=obj("pending",true);update(null);}catch(Exception ignored){}exitWorker.execute(()->{JSONObject result;try{result=ExitInfo.lookup(port);}catch(Exception e){try{result=obj("error",true);}catch(Exception ignored){return;}}if(generation==exitGeneration&&desired&&phase.equals("connected")){exitInfo=result;update(null);}});}
   private void tick(){if(!phase.equals("connected")||!desired||core==null)return;try{
-    if(!core.getIsRunning()||(mihomo!=null&&!mihomo.isAlive())){
+    if(!core.getIsRunning()||(singbox!=null&&!singbox.isAlive())||(mihomo!=null&&!mihomo.isAlive())){
       long now=android.os.SystemClock.elapsedRealtime();
       if(now-lastRecovery<60000)throw new Exception("内核反复退出，已停止自动重试");
       lastRecovery=now;
@@ -109,7 +149,7 @@ public final class TunnelService extends VpnService {
       if(++failures==1||failures%5==0)update("探测暂未响应，保留 VPN 并继续复查");
     }
   }catch(Throwable e){error=safeError(e);desired=false;cleanup();phase="stopped";update(error);stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}}
-  private void cleanup(){exitGeneration++;exitInfo=null;if(core!=null){try{core.stopLoop();}catch(Exception ignored){}core=null;}if(tun!=null){try{tun.close();}catch(Exception ignored){}tun=null;}if(mihomo!=null){mihomo.destroy();try{if(!mihomo.waitFor(2,TimeUnit.SECONDS))mihomo.destroyForcibly();}catch(Exception ignored){}mihomo=null;}new File(getFilesDir(),"core/mihomo.json").delete();up=down=0;}
+  private void cleanup(){SingBoxProcess.stop(singbox);singbox=null;exitGeneration++;exitInfo=null;if(core!=null){try{core.stopLoop();}catch(Exception ignored){}core=null;}if(tun!=null){try{tun.close();}catch(Exception ignored){}tun=null;}if(mihomo!=null){mihomo.destroy();try{if(!mihomo.waitFor(2,TimeUnit.SECONDS))mihomo.destroyForcibly();}catch(Exception ignored){}mihomo=null;}new File(getFilesDir(),"core/mihomo.json").delete();up=down=0;}
   static String safeError(Throwable e){String s=e.getMessage();if(s==null||s.contains("://")||s.contains("config error")||s.length()>180)return "连接失败，请检查节点参数、VPN 授权和网络。";return s;}
   @Override public void onRevoke(){desired=false;worker.execute(()->{cleanup();phase="stopped";update("VPN 授权被撤销");stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();});}
   @Override public void onDestroy(){desired=false;worker.execute(()->{cleanup();phase="stopped";update(null);});worker.shutdown();exitWorker.shutdownNow();super.onDestroy();}

@@ -1,13 +1,24 @@
+const sb=require('./singbox.cjs');
 const {toXray}=require('./profiles.cjs');
 const {validateBridge}=require('./node-bridge.cjs');
 function buildConfig(state,options){
   const {resourceDir,runtimeDir,token,ports,corePaths,overrides={}}=options;
   const proxies=[],inbounds=[],outbounds=[],routing=[],mapping={};
   let offset=0;
+  function bridgePort(){
+    let port;
+    do{port=ports.bridge+offset++;}while([ports.api,ports.dns,ports.mixed,ports.geo].includes(port));
+    if(port>65535)throw Error('本地内核端口不足');
+    return port;
+  }
+  const singbox=sb.empty();
   for(const n of state.nodes){
-    const tag='n-'+n.id, engine=n.bridgeNodeId?'mihomo':overrides[n.id]||((n.preference==='xray'||!n.mihomo)?'xray':'mihomo');
-    if(engine==='xray'){
-      const port=ports.bridge+offset++; const outbound=toXray(n);outbound.tag=tag;outbounds.push(outbound);
+    const tag='n-'+n.id, engine=n.bridgeNodeId?'mihomo':overrides[n.id]||(n.preference==='singbox'?'singbox':null)||((n.preference==='xray'||!n.mihomo)?'xray':'mihomo');
+    if(engine==='singbox'){
+      const secret=require('node:crypto').createHash('sha256').update('local-socks:'+token).digest('hex');
+      proxies.push(sb.attach(singbox,n,tag,bridgePort(),secret));
+    }else if(engine==='xray'){
+      const port=bridgePort(); const outbound=toXray(n);outbound.tag=tag;outbounds.push(outbound);
       inbounds.push({tag,listen:'127.0.0.1',port,protocol:'socks',settings:{auth:'noauth',udp:true,ip:'127.0.0.1'}});
       routing.push({type:'field',inboundTag:[tag],outboundTag:tag});
       proxies.push({name:tag,type:'socks5',server:'127.0.0.1',port,udp:true});
@@ -54,6 +65,6 @@ function buildConfig(state,options){
   };
   // Avoid implicit geosite downloads: all normal routing data is bundled.
   delete mihomo.dns['nameserver-policy']['geosite:private'];
-  return {mihomo,xray:inbounds.length?{log:{loglevel:'warning'},inbounds,outbounds,routing:{domainStrategy:'AsIs',rules:routing}}:null,mapping};
+  return {mihomo,singbox:singbox.inbounds.length?singbox:null,xray:inbounds.length?{log:{loglevel:'warning'},inbounds,outbounds,routing:{domainStrategy:'AsIs',rules:routing}}:null,mapping};
 }
 module.exports={buildConfig};

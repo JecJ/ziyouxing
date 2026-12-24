@@ -1,6 +1,10 @@
 (function(root) {
   "use strict";
   const en = {
+    "\u5206\u6D41": "Routing",
+    "\u5C55\u5F00": "Expand",
+    "\u6536\u8D77": "Collapse",
+    "\u6309\u5E94\u7528\u6216\u7F51\u7AD9\u9009\u62E9\u8FDE\u63A5\u65B9\u5F0F\u3002": "Route traffic by app or website.",
     "\u2190 \u8FD4\u56DE\u5E94\u7528\u5206\u6D41": "\u2190 Back to app routing",
     "\u7F51\u7AD9\u5206\u6D41": "Website routing",
     "\u7F51\u5740\u6216\u57DF\u540D": "URL or domain",

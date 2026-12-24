@@ -19,13 +19,31 @@
     },
     {
       "name": "cn-domain.mrs",
-      "source": "https://github.com/MetaCubeX/meta-rules-dat",
+      "source": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/7ba6e2385fa809f4405b7ac8d3dbd5948d799f79/geo/geosite/cn.mrs",
       "sha256": "0b8c7c4d9773471991dd65737fdb16f3bf1baf2512c8b764d4c235318f01b7c6"
     },
     {
       "name": "cn-ip.mrs",
-      "source": "https://github.com/MetaCubeX/meta-rules-dat",
-      "sha256": "16c329b9450dad35130b153aa126bcedd2359abd2f686454f4e154cf61a61778"
+      "source": "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/7ba6e2385fa809f4405b7ac8d3dbd5948d799f79/geo/geoip/cn.mrs",
+      "sha256": "4eb1cd9f0d95c3fafd0dedf9f4b8b8307b4c4a965d332ad72217f4ad2778c247"
+    },
+    {
+      "name": "geoip.dat",
+      "source": "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/202612232203/geoip.dat",
+      "sha256": "ccffaf79d3d76e0474ebdf5c9abc33cd6912f68a22898abddf32c8c063f0eeef"
+    },
+    {
+      "name": "geosite.dat",
+      "source": "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/download/202612232203/geosite.dat",
+      "sha256": "8cd40042c258df361c026216ec8a953ac06f6f01be1adcf433f2100882828886"
+    },
+    {
+      "name": "sing-box",
+      "version": "v1.14.11",
+      "binary": "sing-box.exe",
+      "binarySha256": "221a7ecb4e3caa723f77976ed4e085d625f54d776d1425492aeef4a90cb814d6",
+      "source": "https://codeload.github.com/SagerNet/sing-box/zip/refs/tags/v1.14.11",
+      "sourceSha256": "1c0a5828e9727efdd22adb72240f148fde748bebdd88e8ca0811da76cf030831"
     }
   ]
 }

@@ -19,9 +19,10 @@ printf '正在安装自由行，首次处理签名需要一些时间…\n'
 APP="$STAGING/自由行.app"
 # This operation only clears quarantine on the app being installed from this package.
 /usr/bin/xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
-/bin/chmod +x "$APP/Contents/MacOS/Electron" "$APP/Contents/Resources/cores/mihomo" "$APP/Contents/Resources/cores/xray"
+/bin/chmod +x "$APP/Contents/MacOS/Electron" "$APP/Contents/Resources/cores/mihomo" "$APP/Contents/Resources/cores/xray" "$APP/Contents/Resources/cores/sing-box"
 /usr/bin/codesign --force --sign - "$APP/Contents/Resources/cores/mihomo"
 /usr/bin/codesign --force --sign - "$APP/Contents/Resources/cores/xray"
+/usr/bin/codesign --force --sign - "$APP/Contents/Resources/cores/sing-box"
 /usr/bin/codesign --force --deep --sign - "$APP"
 /usr/bin/codesign --verify --deep --strict "$APP"
 if [[ -e "$TARGET" ]]; then

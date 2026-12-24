@@ -34,5 +34,17 @@
     "url": "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-macos-64.zip",
     "sha256": "488963e676e06f5e48547f9dd38116aaca8de4234959b4272ae8f284e658dfd0",
     "upstreamDigest": "sha256:488963e676e06f5e48547f9dd38116aaca8de4234959b4272ae8f284e658dfd0"
+  },
+  {
+    "name": "sing-box-1.14.11-darwin-arm64.tar.gz",
+    "url": "https://github.com/SagerNet/sing-box/releases/download/v1.14.11/sing-box-1.14.11-darwin-arm64.tar.gz",
+    "sha256": "d0a70b99f597a6c8fdda1e74f3d378f534dea04c2ca43517f25717545b33f01a",
+    "upstreamDigest": "sha256:d0a70b99f597a6c8fdda1e74f3d378f534dea04c2ca43517f25717545b33f01a"
+  },
+  {
+    "name": "sing-box-1.14.11-darwin-amd64.tar.gz",
+    "url": "https://github.com/SagerNet/sing-box/releases/download/v1.14.11/sing-box-1.14.11-darwin-amd64.tar.gz",
+    "sha256": "b279108c39f7ad7c5c949e41abf451277df2ef6b09c5561739d2df63eb53607b",
+    "upstreamDigest": "sha256:b279108c39f7ad7c5c949e41abf451277df2ef6b09c5561739d2df63eb53607b"
   }
 ]

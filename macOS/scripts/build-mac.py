@@ -63,8 +63,12 @@ def build(arch, source):
     m_binary = gzip.decompress((CACHE / m_name).read_bytes())
     with zipfile.ZipFile(CACHE / x_name) as x_zip:
         x_binary = x_zip.read('xray')
+    import tarfile
+    sb_name='sing-box-1.14.11-darwin-'+('arm64' if arch=='arm64' else 'amd64')
+    with tarfile.open(CACHE/(sb_name+'.tar.gz')) as bundle:
+        sb_binary=bundle.extractfile(sb_name+'/sing-box').read()
     expected_cpu = 0x0100000c if arch == 'arm64' else 0x01000007
-    for name, binary in [('mihomo', m_binary), ('xray', x_binary)]:
+    for name, binary in [('mihomo', m_binary), ('xray', x_binary), ('sing-box', sb_binary)]:
         assert binary[:4] == b'\xcf\xfa\xed\xfe', f'{name}: not Mach-O 64'
         assert struct.unpack('<I', binary[4:8])[0] == expected_cpu, f'{name}: wrong architecture'
     print('Packaging ' + arch, flush=True)
@@ -80,7 +84,7 @@ def build(arch, source):
             z.writestr(item, runtime.read(original))
         info = plistlib.loads(runtime.read('Electron.app/Contents/Info.plist'))
         info.update(CFBundleName='自由行', CFBundleDisplayName='自由行', CFBundleIdentifier='app.ziyouxing.desktop.mac',
-                    CFBundleShortVersionString='1.1.5', CFBundleVersion='1.1.5', CFBundleIconFile='ziyouxing.icns',
+                    CFBundleShortVersionString='1.1.7', CFBundleVersion='1.1.7', CFBundleIconFile='ziyouxing.icns',
                     NSCameraUsageDescription='用于扫描节点或订阅二维码。', NSHighResolutionCapable=True)
         write(z, app + 'Contents/Info.plist', plistlib.dumps(info))
         write(z, app + 'Contents/Resources/ziyouxing.icns', (ROOT / 'assets/ziyouxing.icns').read_bytes())
@@ -92,6 +96,7 @@ def build(arch, source):
         for dep in ['yaml', 'jsqr', 'qrcode-generator', 'zxing-wasm', '@types/emscripten']:
             add_tree(z, ROOT / 'node_modules' / dep, app_dir + 'node_modules/' + dep + '/')
         cores = app + 'Contents/Resources/cores/'
+        write(z, cores + 'sing-box', sb_binary, 0o100755)
         write(z, cores + 'mihomo', m_binary, 0o100755)
         write(z, cores + 'xray', x_binary, 0o100755)
         for name in ['cn-domain.mrs', 'cn-ip.mrs', 'geoip.dat', 'geosite.dat']:
@@ -102,7 +107,9 @@ def build(arch, source):
                     'signing': 'ad-hoc signature created and verified by installer on destination Mac',
                     'developerID': False, 'notarized': False, 'macRuntimeTested': False,
                     'downloads': [item for item in DOWNLOADS if item['name'] in [electron_file.name, m_name, x_name]],
-                    'binaries': {'mihomo': sha(m_binary), 'xray': sha(x_binary)}}
+                    'routingData': {name: sha((ROOT / 'resources' / name).read_bytes())
+                                    for name in ['geoip.dat','geosite.dat','cn-domain.mrs','cn-ip.mrs']},
+                    'binaries': {'mihomo': sha(m_binary), 'xray': sha(x_binary), 'sing-box': sha(sb_binary)}}
         write(z, cores + 'manifest.json', json.dumps(manifest, indent=2).encode())
         for name in ['安装自由行.command', '恢复系统代理.command']:
             write(z, prefix + name, (ROOT / 'scripts' / name).read_bytes().replace(b'\r\n', b'\n'), 0o100755)
@@ -112,7 +119,7 @@ def build(arch, source):
         write(z, prefix + 'build-manifest.json', json.dumps(manifest, indent=2).encode())
     with zipfile.ZipFile(out) as z:
         assert z.testzip() is None
-        for name in ['mihomo', 'xray']:
+        for name in ['mihomo', 'xray', 'sing-box']:
             assert stat.S_IMODE(z.getinfo(cores + name).external_attr >> 16) == 0o755
         assert stat.S_IMODE(z.getinfo(prefix + '安装自由行.command').external_attr >> 16) == 0o755
         symlinks = [item for item in z.infolist() if stat.S_ISLNK(item.external_attr >> 16)]
@@ -126,7 +133,7 @@ def build(arch, source):
 
 
 if __name__ == '__main__':
-    # Refuse cache tampering; all six release archives have upstream SHA-256 digests.
+    # Refuse cache tampering; all release archives have upstream SHA-256 digests.
     for item in DOWNLOADS:
         assert item.get('upstreamDigest') == 'sha256:' + sha((CACHE / item['name']).read_bytes())
     source = make_source()

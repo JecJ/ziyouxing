@@ -23,3 +23,15 @@
 
 .site-host{overflow-wrap:anywhere;word-break:break-word}
 .site-actions{display:flex;gap:8px;justify-content:flex-end}
+
+.route-tabs{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:4px;padding:4px;margin:0 0 14px;background:var(--soft);border:1px solid var(--line);border-radius:15px}
+.route-tabs button{display:flex;align-items:center;justify-content:center;gap:6px;flex:1;white-space:nowrap;padding:0 6px;min-height:40px;min-width:0;border:0;border-radius:11px;background:transparent;color:var(--muted);box-shadow:none;font-size:13px;font-weight:600}
+.route-tabs button[aria-pressed=true]{background:var(--blue);color:white;box-shadow:0 2px 6px #17579526}
+.route-tabs b{font-size:11px;font-weight:500;font-variant-numeric:tabular-nums;opacity:.85}
+.route-tabs button.route-fold{flex:0 0 auto;gap:6px;color:var(--blue);padding:0 12px}
+.route-tabs .route-fold[hidden]{display:none}
+.route-fold:after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:translateY(-2px) rotate(45deg)}
+.route-fold[aria-expanded=true]:after{transform:translateY(2px) rotate(225deg)}
+.route-panel.folded{height:0;overflow:hidden;visibility:hidden}
+.route-body{display:flow-root}
+@media(max-width:380px){.route-tabs button{gap:3px;padding:0 2px;font-size:12px}.route-tabs button.route-fold{padding:0 6px}}

@@ -3,7 +3,7 @@ const fs=require('node:fs/promises');
 const {execFile}=require('node:child_process');
 const execute=require('node:util').promisify(execFile);
 const isMac=process.platform==='darwin';
-function corePaths(resourceDir,target=process.platform){return {mihomo:path.join(resourceDir,target==='darwin'?'mihomo':'mihomo.exe'),xray:path.join(resourceDir,target==='darwin'?'xray':'xray.exe')};}
+function corePaths(resourceDir,target=process.platform){return {singbox:path.join(resourceDir,target==='darwin'?'sing-box':'sing-box.exe'),mihomo:path.join(resourceDir,target==='darwin'?'mihomo':'mihomo.exe'),xray:path.join(resourceDir,target==='darwin'?'xray':'xray.exe')};}
 async function applicationInfo(file){
   let executable=file;
   if(file.endsWith('.app')){

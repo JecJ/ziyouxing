@@ -99,3 +99,34 @@ body.glass-desktop{margin:12px;min-height:calc(100vh - 24px);border:1px solid #a
 
 /* Group handles work with mouse or touch; bodies collapse only during the preview. */
 .group-drag-head{display:flex;align-items:center;background:var(--soft)}.group-drag-head>.node-group-toggle{flex:1;min-width:0}.group-drag-handle{display:flex;align-items:center;justify-content:center;flex:0 0 30px;align-self:stretch;min-height:40px;margin:0;padding:0!important;background:transparent!important;border:0!important;color:var(--muted);cursor:grab;touch-action:none;user-select:none;border-radius:0!important}.group-drag-handle:active{cursor:grabbing;color:var(--blue)}.group-drag-handle:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}.mobile-group-head>.group-drag-handle{flex-basis:27px}.group-sort-peer{transition:transform 160ms ease;will-change:transform}.group-being-dragged{opacity:0!important;pointer-events:none}.group-drag-ghost{position:fixed!important;z-index:1000;pointer-events:none!important;margin:0!important;opacity:.96;box-shadow:0 12px 30px #153b6a44;overflow:hidden;will-change:transform;border:1px solid var(--blue);border-radius:16px;background:var(--panel)}.group-drag-ghost .node-group-body{display:none!important}.group-drag-ghost button{pointer-events:none}@media(prefers-reduced-motion:reduce){.group-sort-peer{transition:none}}
+
+/* Installed app routes share one panel. Keep both actions easy to tap. */
+.glass-mobile .card.app-routes{padding:0 6px 0 13px;overflow:hidden}
+.app-route-row{display:flex;align-items:center;min-height:50px}
+.app-route-row+.app-route-row{border-top:1px solid var(--line)}
+.app-route-row button.app-route-edit{flex:1;display:grid;grid-template-columns:minmax(0,1.2fr) 62px minmax(0,1fr) 40px;align-items:center;gap:4px;min-width:0;min-height:48px;text-align:left;padding:0;background:none;border:0;box-shadow:none;color:var(--text)}
+.app-route-edit strong,.app-route-target{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.app-route-edit strong{font-size:13px}
+.app-route-edit .badge{justify-self:center;padding:4px 6px;font-size:11px}
+.app-route-target{color:var(--muted);font-size:11px;text-align:center}
+.app-route-settings{color:var(--blue);text-align:center;font-size:12px}
+.app-route-row button.link.danger{flex:0 0 44px;min-height:48px;padding:0;font-size:12px;white-space:nowrap}
+.app-route-row button:active{background:var(--soft)}
+
+.route-tabs{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:4px;padding:4px;margin:0 0 14px;background:var(--soft);border:1px solid var(--line);border-radius:15px}
+.route-tabs button{display:flex;align-items:center;justify-content:center;gap:6px;flex:1;white-space:nowrap;padding:0 6px;min-height:40px;min-width:0;border:0;border-radius:11px;background:transparent;color:var(--muted);box-shadow:none;font-size:13px;font-weight:600}
+.route-tabs button[aria-pressed=true]{background:var(--blue);color:white;box-shadow:0 2px 6px #17579526}
+.route-tabs b{font-size:11px;font-weight:500;font-variant-numeric:tabular-nums;opacity:.85}
+.route-tabs button.route-fold{flex:0 0 auto;gap:6px;color:var(--blue);padding:0 12px}
+.route-tabs .route-fold[hidden]{display:none}
+.route-fold:after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:translateY(-2px) rotate(45deg)}
+.route-fold[aria-expanded=true]:after{transform:translateY(2px) rotate(225deg)}
+.route-panel.folded{height:0;overflow:hidden;visibility:hidden}
+.route-body{display:flow-root}
+@media(max-width:380px){.route-tabs button{gap:3px;padding:0 2px;font-size:12px}.route-tabs button.route-fold{padding:0 6px}}
+
+.route-site{display:grid;grid-template-columns:minmax(0,1fr) auto 44px 44px;align-items:center;min-height:50px;gap:3px}
+.route-site+.route-site{border-top:1px solid var(--line)}
+.route-site .site-host{font-size:13px;overflow-wrap:anywhere;padding:7px 0}
+.route-site button.link{padding:0;min-height:46px;font-size:12px}
+.route-site .badge{padding:4px 6px;font-size:11px}

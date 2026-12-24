@@ -4,8 +4,11 @@ import java.util.*;
 import static app.ziyouxing.blueglass.Json.*;
 
 public final class Configuration {
-  public static class Built {public JSONObject xray,mihomo;public int exitInfoPort;public Map<String,String> engines=new HashMap<>();}
+  public static class Built {public JSONObject xray,mihomo,singbox;public int exitInfoPort;public Map<String,String> engines=new HashMap<>();}
   public static Built build(JSONObject state,boolean tun,Map<String,String> overrides)throws Exception{
+    return build(state,tun,overrides,UUID.randomUUID().toString());
+  }
+  public static Built build(JSONObject state,boolean tun,Map<String,String> overrides,String secret)throws Exception{
     Built b=new Built();JSONArray nodes=state.getJSONArray("nodes"),apps=state.getJSONArray("apps"),rules=new JSONArray(),outs=new JSONArray(),proxies=new JSONArray(),listeners=new JSONArray();
     String selected=state.getString("selected"),selectedTag="n-"+selected,mode=state.getJSONObject("settings").optString("mode","smart");
     int localPort=state.getJSONObject("settings").optInt("localPort",20808),geoPort=localPort==20809?20810:20809,nextBridgePort=21000;b.exitInfoPort=geoPort;
@@ -13,9 +16,13 @@ public final class Configuration {
     for(String id:new HashSet<>(needed)){JSONObject n=NodeBridge.find(nodes,id);String upstream=n.optString("bridgeNodeId");if(!upstream.isEmpty()){NodeBridge.validate(nodes,id,upstream);needed.add(upstream);}}
     List<JSONObject> pending=new ArrayList<>();JSONObject selectedOut=null;
     for(int i=0;i<nodes.length();i++){
-      JSONObject n=nodes.getJSONObject(i);String id=n.getString("id");if(!needed.contains(id))continue;String preference=n.optString("preference","auto"),engine=!n.optString("bridgeNodeId").isEmpty()?"xray":overrides.getOrDefault(id,preference.equals("xray")||!n.has("mihomo")?"xray":"mihomo"),tag="n-"+id;
+      JSONObject n=nodes.getJSONObject(i);String id=n.getString("id");if(!needed.contains(id))continue;String preference=n.optString("preference","auto"),engine=!n.optString("bridgeNodeId").isEmpty()?"xray":overrides.getOrDefault(id,preference.equals("singbox")?"singbox":preference.equals("xray")||!n.has("mihomo")?"xray":"mihomo"),tag="n-"+id;
       JSONObject out;
-      if(engine.equals("mihomo")){
+      if(engine.equals("singbox")){
+        if(b.singbox==null)b.singbox=SingBox.empty();
+        while(nextBridgePort==localPort||nextBridgePort==geoPort)nextBridgePort++;
+        out=SingBox.attach(b.singbox,n,tag,nextBridgePort++,secret);
+      }else if(engine.equals("mihomo")){
         if(!n.has("mihomo"))throw new Exception(n.getString("name")+" 需要 Xray");JSONObject p=copy(n.getJSONObject("mihomo"));p.put("name",tag);proxies.put(p);while(nextBridgePort==localPort||nextBridgePort==geoPort)nextBridgePort++;int port=nextBridgePort++;
         listeners.put(obj("name","l-"+id,"type","socks","listen","127.0.0.1","port",port,"udp",true,"proxy",tag));
         out=obj("protocol","socks","tag",tag,"settings",obj("servers",arr(obj("address","127.0.0.1","port",port))));
