@@ -97,23 +97,31 @@ class Runtime {
   async switchNode(state){
     if(this.busy)throw Error('正在处理连接，请稍候');
     if(this.status!=='connected')return;
-    if(!this.mapping[state.selected])throw Error('节点未加载，请重新连接');
-    const previous=structuredClone(this.state),oldDelay=this.delay;
+    const id=state.selected, target=this.mapping[id]?.tag, previous=this.mapping[this.state.selected]?.tag;
+    if(!target||!previous)throw Error('节点未加载，请重新连接');
+    if(target===previous)return;
+    const select=async name=>{
+      await this.api('/proxies/PROXY','PUT',{name});
+      if((await this.api('/proxies/PROXY')).now!==name)throw Error('内核未切换到指定节点');
+    };
     this.busy=true;this.onChange?.();
-    const configFor=s=>buildConfig(this.loadedState(s),{resourceDir:this.resourceDir,runtimeDir:this.dir,token:this.token,ports:this.ports,corePaths:{singbox:path.join(this.resourceDir,'sing-box.exe'),mihomo:path.join(this.resourceDir,'mihomo.exe'),xray:path.join(this.resourceDir,'xray.exe')},overrides:this.overrides});
-    let applied=false;
     try{
-      const delay=await this.probe(state.selected);
-      const payload=YAML.stringify(configFor(state).mihomo);
-      applied=true;await this.api('/configs?force=false','PUT',{payload});
-      await this.api('/proxies/PROXY','PUT',{name:this.mapping[state.selected].tag});
-      await fs.writeFile(path.join(this.dir,'mihomo.yaml'),payload,{mode:0o600});
-      this.state=structuredClone(this.loadedState(state));this.delay=delay;this.failures=0;this.retried=false;
-      this.log('已切换节点 · '+state.nodes.find(n=>n.id===state.selected).name);
+      try{await select(target);}
+      catch(error){
+        try{await select(previous);}
+        catch{this.lastError='切换失败，无法确认当前节点，请检查连接';throw Error(this.lastError);}
+        throw error;
+      }
+      // Keep the loaded node order and bridge ports. Only the live selector changes.
+      const session=this.state={...this.state,selected:id};
+      this.delay=null;this.failures=0;this.lastError='';
+      this.log('已切换节点 · '+session.nodes.find(n=>n.id===id).name);
       void this.refreshExitInfo();
-    }catch(error){
-      if(applied){try{await this.api('/configs?force=false','PUT',{payload:YAML.stringify(configFor(previous).mihomo)});await this.api('/proxies/PROXY','PUT',{name:this.mapping[previous.selected].tag});}catch(rollback){this.lastError='切换失败，恢复原节点配置失败，请检查连接';throw Error(this.lastError);}}
-      this.state=previous;this.delay=oldDelay;throw error;
+      void this.probe(id).then(delay=>{
+        if(this.state===session&&this.status==='connected'){this.delay=delay;this.onChange?.();}
+      }).catch(()=>{
+        if(this.state===session&&this.status==='connected')this.log('测速地址暂未响应，已保留新节点');
+      });
     }finally{this.busy=false;this.onChange?.();}
   }
   async checkLocalPort(port){await new Promise((resolve,reject)=>{const s=net.createServer();s.once('error',()=>reject(Error('本地代理端口 '+port+' 已被占用或无法使用')));s.listen(port,'127.0.0.1',()=>s.close(resolve));});}

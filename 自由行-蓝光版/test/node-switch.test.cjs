@@ -1,4 +1,4 @@
-const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path'),YAML=require('yaml');
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
 const {Runtime}=require('../src/runtime.cjs');
 async function fixture(t){
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'zyx-switch-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
@@ -7,17 +7,40 @@ async function fixture(t){
  r.state={selected:'a',nodes,apps:[],rules:[],settings:{mode:'smart'}};r.mapping={a:{tag:'n-a',engine:'xray'},b:{tag:'n-b',engine:'xray'}};
  r.stop=r.killCores=r.recover=async()=>assert.fail('Switch must not stop cores or system proxy');r.refreshExitInfo=async()=>{};r.probe=async id=>{assert.equal(id,'b');return 30;};return r;
 }
-test('connected selection hot reloads and selects the target without stopping; drag order preserves Xray bridge ports',async t=>{
- const r=await fixture(t),calls=[];r.api=async(...args)=>calls.push(args);
+function controller(r){
+ let now='n-a';
+ r.api=async(url,method,body)=>{
+   assert.equal(url,'/proxies/PROXY');
+   if(method==='PUT')now=body.name;
+   else return {now};
+ };
+}
+test('switch keeps loaded bridge order and does not reload the config',async t=>{
+ const r=await fixture(t);controller(r);
  await r.switchNode({...r.state,selected:'b',nodes:[...r.state.nodes].reverse()});
- assert.equal(r.status,'connected');assert.equal(r.state.selected,'b');assert.equal(r.delay,30);assert.equal(r.busy,false);
- const c=YAML.parse(calls[0][2].payload);assert.equal(c.proxies.find(p=>p.name==='n-a').port,32100);assert.equal(c.proxies.find(p=>p.name==='n-b').port,32101);assert.equal(c.listeners[0].proxy,'n-b');assert.deepEqual(calls[1],['/proxies/PROXY','PUT',{name:'n-b'}]);
+ assert.equal(r.state.nodes[0].id,'a');assert.equal(r.state.selected,'b');assert.equal(r.delay,30);
 });
-test('unreachable target keeps original connection and does not apply config',async t=>{
- const r=await fixture(t);r.api=async()=>assert.fail('Must probe first');r.probe=async()=>{throw Error('unreachable');};
- await assert.rejects(r.switchNode({...r.state,selected:'b'}),/unreachable/);assert.equal(r.state.selected,'a');assert.equal(r.status,'connected');assert.equal(r.busy,false);
+test('delay endpoint 503 does not prevent selection',async t=>{
+ const r=await fixture(t);controller(r);r.probe=async()=>{throw Error('内核接口响应 503')};
+ await r.switchNode({...r.state,selected:'b'});
+ assert.equal(r.status,'connected');assert.equal(r.state.selected,'b');assert.equal(r.busy,false);
 });
-test('selector failure restores original configuration and selection',async t=>{
- const r=await fixture(t),calls=[];let failed=false;r.api=async(...args)=>{calls.push(args);if(args[0]==='/proxies/PROXY'&&args[2].name==='n-b'&&!failed){failed=true;throw Error('selector failed');}};
- await assert.rejects(r.switchNode({...r.state,selected:'b'}),/selector failed/);assert.equal(r.state.selected,'a');assert.equal(r.delay,50);assert.equal(r.status,'connected');assert.deepEqual(calls.at(-1),['/proxies/PROXY','PUT',{name:'n-a'}]);
+test('slow probe never blocks the next switch or overwrites its latency',async t=>{
+ const r=await fixture(t);controller(r);let finish;
+ r.probe=id=>id==='b'?new Promise(resolve=>{finish=resolve}):Promise.resolve(10);
+ await r.switchNode({...r.state,selected:'b'});
+ await r.switchNode({...r.state,selected:'a'});
+ finish(999);await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(r.state.selected,'a');assert.equal(r.delay,10);
+});
+test('a real selector failure restores previous node and latency',async t=>{
+ const r=await fixture(t);controller(r);const api=r.api,puts=[];
+ r.api=async(...args)=>{
+   if(args[1]==='PUT')puts.push(args[2].name);
+   const result=await api(...args);
+   if(args[2]?.name==='n-b')throw Error('selector failed');
+   return result;
+ };
+ await assert.rejects(r.switchNode({...r.state,selected:'b'}),/selector failed/);
+ assert.deepEqual(puts,['n-b','n-a']);assert.equal(r.state.selected,'a');assert.equal(r.delay,50);assert.equal(r.busy,false);
 });

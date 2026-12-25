@@ -84,7 +84,7 @@ def build(arch, source):
             z.writestr(item, runtime.read(original))
         info = plistlib.loads(runtime.read('Electron.app/Contents/Info.plist'))
         info.update(CFBundleName='自由行', CFBundleDisplayName='自由行', CFBundleIdentifier='app.ziyouxing.desktop.mac',
-                    CFBundleShortVersionString='1.1.7', CFBundleVersion='1.1.7', CFBundleIconFile='ziyouxing.icns',
+                    CFBundleShortVersionString='1.1.8', CFBundleVersion='1.1.8', CFBundleIconFile='ziyouxing.icns',
                     NSCameraUsageDescription='用于扫描节点或订阅二维码。', NSHighResolutionCapable=True)
         write(z, app + 'Contents/Info.plist', plistlib.dumps(info))
         write(z, app + 'Contents/Resources/ziyouxing.icns', (ROOT / 'assets/ziyouxing.icns').read_bytes())

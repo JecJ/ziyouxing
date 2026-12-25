@@ -11,6 +11,6 @@ test('per-node bridge uses the manually selected upstream, application routing a
  const nodes=['m','x'].map(id=>({id,name:id,preference:id==='x'?'xray':'auto',mihomo:{name:id,type:'socks5',server:'192.0.2.1',port:1080}}));nodes[0].bridgeNodeId='x';
  const state={nodes,selected:'m',apps:[{name:'A',path:'C:\\\\app.exe',mode:'proxy',nodeId:'m'}],rules:[],settings:{mode:'global'}};
  const before=structuredClone(state),c=buildConfig(state,{runtimeDir:'C:\\\\runtime',token:'test',ports:{api:20000,mixed:20001,dns:20002,bridge:20003,geo:20004}});
- assert.equal(c.mihomo.proxies.find(p=>p.name==='n-m')['dialer-proxy'],'n-x');assert.equal(c.mihomo.proxies.find(p=>p.name==='n-x').server,'127.0.0.1');assert.equal(c.mihomo.listeners[0].proxy,'n-m');assert.deepEqual(state,before);
+ assert.equal(c.mihomo.proxies.find(p=>p.name==='n-m')['dialer-proxy'],'n-x');assert.equal(c.mihomo.proxies.find(p=>p.name==='n-x').server,'127.0.0.1');assert.equal(c.mihomo.listeners[0].proxy,'PROXY');assert.deepEqual(state,before);
  assert.throws(()=>validateBridge(nodes,'m','m'));assert.throws(()=>validateBridge(nodes,'x','m'));assert.throws(()=>checkBridgeReferences(nodes,['x']));assert.doesNotThrow(()=>checkBridgeReferences(nodes,['m','x']));
 });

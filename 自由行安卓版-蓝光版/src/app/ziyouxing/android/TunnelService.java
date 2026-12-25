@@ -15,7 +15,7 @@ import libv2ray.*;
 import static app.ziyouxing.blueglass.Json.*;
 
 public final class TunnelService extends VpnService {
-  public static final String START="app.ziyouxing.START",STOP="app.ziyouxing.STOP",RESTART="app.ziyouxing.RESTART",CHANGED="app.ziyouxing.CHANGED";
+  public static final String SWITCH="app.ziyouxing.SWITCH",START="app.ziyouxing.START",STOP="app.ziyouxing.STOP",RESTART="app.ziyouxing.RESTART",CHANGED="app.ziyouxing.CHANGED";
   private static volatile String phase="stopped",engine="",error="";
   private static volatile JSONObject exitInfo;private volatile long exitGeneration=0;private final ExecutorService exitWorker=Executors.newSingleThreadExecutor();
   private static volatile long delay=0,up=0,down=0,upload=0,download=0;
@@ -30,7 +30,7 @@ public final class TunnelService extends VpnService {
     Intent open=new Intent(this,MainActivity.class);PendingIntent p=PendingIntent.getActivity(this,0,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
     PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,TunnelService.class).setAction(STOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
     return new Notification.Builder(this,"vpn").setSmallIcon(R.drawable.ic_notification).setContentTitle(localText("自由行 · ","自由行 · ","Ziyouxing · ")+(phase.equals("stopping")?localText("正在断开","正在中斷連線","Disconnecting"):phase.equals("connected")?localText("已连接","已連線","Connected"):localText("正在连接","正在連線","Connecting")))
-      .setContentText(phase.equals("stopping")?localText("正在停止 VPN","正在停止 VPN","Stopping VPN"):phase.equals("connected")?engine+" · "+delay+" ms · "+localText("点击打开","點擊開啟","Tap to open"):localText("正在验证节点与启动 VPN","正在驗證節點與啟動 VPN","Validating node and starting VPN"))
+      .setContentText(phase.equals("stopping")?localText("正在停止 VPN","正在停止 VPN","Stopping VPN"):phase.equals("connected")?engine+(delay>0?" · "+delay+" ms":"")+" · "+localText("点击打开","點擊開啟","Tap to open"):localText("正在验证节点与启动 VPN","正在驗證節點與啟動 VPN","Validating node and starting VPN"))
       .setContentIntent(p).setOngoing(true).setColor(phase.equals("connected")?0xff9955e8:0xff1763f3).addAction(new Notification.Action.Builder(null,localText("断开","中斷連線","Disconnect"),stop).build()).build();
   }
   private void notifyState(){((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(1,notification());}
@@ -39,6 +39,12 @@ public final class TunnelService extends VpnService {
     String action=intent!=null?intent.getAction():STOP;
     if(STOP.equals(action)){desired=false;if(!phase.equals("stopped")){phase="stopping";update(null);}worker.execute(()->{cleanup();phase="stopped";update("已断开 VPN");stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();});return START_NOT_STICKY;}
     if(phase.equals("starting")||phase.equals("switching")||phase.equals("stopping"))return START_NOT_STICKY;
+    if(SWITCH.equals(action)){
+      if(!desired||!phase.equals("connected"))return START_NOT_STICKY;
+      String target=intent.getStringExtra("node");
+      phase="switching";error="";update("正在切换节点");
+      worker.execute(()->switchNode(target));return START_NOT_STICKY;
+    }
     desired=true;phase="starting";error="";lastRecovery=-60000L;startForeground(1,notification());update(null);
     worker.execute(()->{cleanup();overrides.clear();connect(true);});return START_NOT_STICKY;
   }
@@ -74,6 +80,72 @@ public final class TunnelService extends VpnService {
   }
   private void drain(Process p){Thread t=new Thread(()->{try(InputStream in=p.getInputStream()){byte[] bytes=new byte[4096];while(in.read(bytes)!=-1){}}catch(Exception ignored){}},"core-output");t.setDaemon(true);t.start();}
   private JSONObject selected()throws Exception{String id=live.getString("selected");JSONArray ns=live.getJSONArray("nodes");for(int i=0;i<ns.length();i++)if(ns.getJSONObject(i).getString("id").equals(id))return ns.getJSONObject(i);throw new Exception("请先导入并选择节点");}
+  private void cleanup(){
+    stopEngines();
+    if(tun!=null){try{tun.close();}catch(Exception ignored){}tun=null;}
+  }
+  private void startCore(Configuration.Built config)throws Exception{
+    if(!desired||tun==null)throw new Exception("VPN 已取消");
+      core=Libv2ray.newCoreController(new CoreCallbackHandler(){public long startup(){return 0;}public long shutdown(){return 0;}public long onEmitStatus(long code,String message){return 0;}});
+      core.registerProcessFinder((network,src,srcPort,dest,destPort)->{try{ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);return cm.getConnectionOwnerUid(network.equals("udp")?OsConstants.IPPROTO_UDP:OsConstants.IPPROTO_TCP,new InetSocketAddress(InetAddress.getByName(src),(int)srcPort),new InetSocketAddress(InetAddress.getByName(dest),(int)destPort));}catch(Exception e){return -1;}});
+      core.startLoop(config.xray.toString(),tun.getFd());
+      if(!core.getIsRunning()||!desired)throw new Exception("VPN 启动未完成");
+  }
+  private void installEngines(Configuration.Built config)throws Exception{
+    startMihomo(config);
+    if(config.singbox!=null)singbox=SingBoxProcess.start(this,new File(getFilesDir(),"core"),config.singbox);
+    startCore(config);
+  }
+  // Only the engines change. Android owns the TUN descriptor and the same app exclusions.
+  private void switchNode(String target){
+    if(!desired)return;
+    boolean interrupted=false;
+    try{
+      JSONObject next=copy(live).put("selected",target);
+      JSONObject node=NodeBridge.transport(next);
+      String id=node.getString("id");
+      List<String> order=new ArrayList<>(SingBox.candidates(node));
+      String last=overrides.get(id);
+      if(last!=null&&order.remove(last))order.add(0,last);
+      Configuration.Built ready=null;
+      for(String choice:order){
+        if(!desired)return;
+        try{
+          Map<String,String> plan=new HashMap<>(overrides);
+          plan.put(id,choice);
+          Configuration.Built candidate=Configuration.build(next,true,plan,UUID.randomUUID().toString());
+          interrupted=true;
+          stopEngines();
+          installEngines(candidate);
+          ready=candidate;
+          break;
+        }catch(Exception failure){if(interrupted)stopEngines();}
+      }
+      if(ready==null)throw new Exception("新节点启动失败");
+      if(!desired)return;
+      synchronized(Store.class){
+        JSONObject data=Store.get(this);
+        String previous=data.getString("selected");
+        data.put("selected",target);
+        try{Store.save(this);}catch(Exception failure){data.put("selected",previous);throw failure;}
+      }
+      live=next;built=ready;overrides.put(id,ready.engines.get(id));
+      String type=built.engines.get(id);
+      engine=type.equals("singbox")?"sing-box":type.equals("mihomo")?"Mihomo":"Xray";
+      phase="connected";delay=0;failures=0;healthTick=19;
+      update("已切换节点 · "+engine);lookupExit();
+    }catch(Exception failure){
+      if(!desired)return;
+      try{
+        if(interrupted){stopEngines();installEngines(built);}
+        if(!desired)return;
+        phase="connected";error="切换失败，已保留原节点";update(error);lookupExit();
+      }catch(Exception recovery){
+        desired=false;cleanup();phase="stopped";error="切换失败，原节点恢复失败，请重新连接";
+        update(error);stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();
+      }
+    }
+  }
   private void connect(boolean fallback){
     try{
       live=Store.snapshot(this);
@@ -112,9 +184,8 @@ public final class TunnelService extends VpnService {
       builder.addDisallowedApplication(getPackageName());
       JSONArray apps=live.getJSONArray("apps");for(int i=0;i<apps.length();i++){JSONObject a=apps.getJSONObject(i);if(a.optString("mode").equals("direct")){try{builder.addDisallowedApplication(a.getString("package"));}catch(Exception ignored){}}}
       builder.setConfigureIntent(PendingIntent.getActivity(this,2,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE));tun=builder.establish();if(tun==null)throw new Exception("VPN 授权已失效，请重新授权");
-      core=Libv2ray.newCoreController(new CoreCallbackHandler(){public long startup(){return 0;}public long shutdown(){return 0;}public long onEmitStatus(long code,String message){return 0;}});
-      core.registerProcessFinder((network,src,srcPort,dest,destPort)->{try{ConnectivityManager cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);return cm.getConnectionOwnerUid(network.equals("udp")?OsConstants.IPPROTO_UDP:OsConstants.IPPROTO_TCP,new InetSocketAddress(InetAddress.getByName(src),(int)srcPort),new InetSocketAddress(InetAddress.getByName(dest),(int)destPort));}catch(Exception e){return -1;}});
-      built=Configuration.build(live,true,overrides,secret);core.startLoop(built.xray.toString(),tun.getFd());
+      built=Configuration.build(live,true,overrides,secret);
+      startCore(built);
       if(!core.getIsRunning()||!desired)throw new Exception("VPN 启动未完成");engine=built.engines.get(id).equals("singbox")?"sing-box":built.engines.get(id).equals("mihomo")?"Mihomo":"Xray";phase="connected";failures=0;healthTick=0;upload=download=up=down=0;update("VPN 已启动 · "+engine);lookupExit();
     }catch(Throwable e){error=safeError(e);desired=false;cleanup();phase="stopped";update(error);stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
   }
@@ -149,7 +220,7 @@ public final class TunnelService extends VpnService {
       if(++failures==1||failures%5==0)update("探测暂未响应，保留 VPN 并继续复查");
     }
   }catch(Throwable e){error=safeError(e);desired=false;cleanup();phase="stopped";update(error);stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}}
-  private void cleanup(){SingBoxProcess.stop(singbox);singbox=null;exitGeneration++;exitInfo=null;if(core!=null){try{core.stopLoop();}catch(Exception ignored){}core=null;}if(tun!=null){try{tun.close();}catch(Exception ignored){}tun=null;}if(mihomo!=null){mihomo.destroy();try{if(!mihomo.waitFor(2,TimeUnit.SECONDS))mihomo.destroyForcibly();}catch(Exception ignored){}mihomo=null;}new File(getFilesDir(),"core/mihomo.json").delete();up=down=0;}
+  private void stopEngines(){SingBoxProcess.stop(singbox);singbox=null;exitGeneration++;exitInfo=null;if(core!=null){try{core.stopLoop();}catch(Exception ignored){}core=null;}if(mihomo!=null){mihomo.destroy();try{if(!mihomo.waitFor(2,TimeUnit.SECONDS))mihomo.destroyForcibly();}catch(Exception ignored){}mihomo=null;}new File(getFilesDir(),"core/mihomo.json").delete();up=down=0;}
   static String safeError(Throwable e){String s=e.getMessage();if(s==null||s.contains("://")||s.contains("config error")||s.length()>180)return "连接失败，请检查节点参数、VPN 授权和网络。";return s;}
   @Override public void onRevoke(){desired=false;worker.execute(()->{cleanup();phase="stopped";update("VPN 授权被撤销");stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();});}
   @Override public void onDestroy(){desired=false;worker.execute(()->{cleanup();phase="stopped";update(null);});worker.shutdown();exitWorker.shutdownNow();super.onDestroy();}

@@ -56,7 +56,7 @@ function buildConfig(state,options){
     profile:{'store-selected':false,'store-fake-ip':false},
     tun:{enable:!!state.settings.tun,stack:'mixed','auto-route':true,'auto-detect-interface':true,'strict-route':true,'dns-hijack':['any:53'],'exclude-process':Object.values(corePaths||{}).map(file=>path.basename(file))},
     dns:{enable:true,listen:`127.0.0.1:${ports.dns}`,ipv6:false,'enhanced-mode':'fake-ip','fake-ip-range':'198.18.0.1/16','fake-ip-filter':['*.lan','*.local','localhost'],'default-nameserver':['223.5.5.5','119.29.29.29'],'proxy-server-nameserver':['https://dns.alidns.com/dns-query'],'direct-nameserver':['https://dns.alidns.com/dns-query'],nameserver:['https://1.1.1.1/dns-query#PROXY'],'nameserver-policy':{'rule-set:cn-domain':['https://dns.alidns.com/dns-query'],'geosite:private':['system']}},
-    ...(ports.geo?{listeners:[{name:'exit-info',type:'http',listen:'127.0.0.1',port:ports.geo,proxy:mapping[state.selected].tag}]}:{}),
+    ...(ports.geo?{listeners:[{name:'exit-info',type:'http',listen:'127.0.0.1',port:ports.geo,proxy:'PROXY'}]}:{}),
     proxies,'proxy-groups':[{name:'PROXY',type:'select',proxies:[mapping[state.selected].tag,...Object.values(mapping).map(p=>p.tag).filter(n=>n!==mapping[state.selected].tag)]}],
     'rule-providers':{
       'cn-domain':{type:'file',behavior:'domain',format:'mrs',path:path.join(runtimeDir,'cn-domain.mrs')},
