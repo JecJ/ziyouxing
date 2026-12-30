@@ -6,6 +6,12 @@ import static app.ziyouxing.blueglass.Json.*;
 
 public class SingBoxTest {
   public static void main(String[] args)throws Exception{
+    JSONObject legacy=obj("xray",obj("protocol","socks","settings",obj("servers",arr(
+      obj("address","127.0.0.1","port",1080,"users",arr(obj("user","test","pass","demo")))))));
+    String saved=legacy.toString();
+    JSONObject migrated=Profiles.toXray(legacy).getJSONObject("settings");
+    if(!saved.equals(legacy.toString())||migrated.has("servers")||!"test".equals(migrated.getString("user"))
+        ||!"demo".equals(migrated.getString("pass"))||migrated.getInt("port")!=1080)throw new AssertionError("legacy migration");
     JSONObject n=obj("id","s","name","test","mihomo",obj("type","socks5","server","127.0.0.1","port",31468));
     if(!SingBox.candidates(n).equals(Arrays.asList("mihomo","xray","singbox")))throw new AssertionError();
     n.put("preference","singbox");

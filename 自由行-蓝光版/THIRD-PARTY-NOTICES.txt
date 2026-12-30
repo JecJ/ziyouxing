@@ -23,5 +23,5 @@ MIT permission: Permission is hereby granted, free of charge, to any person obta
 
 qrcode-generator 1.4.4, MIT, Copyright Kazuhiko Arase. Local node/subscription share QR generation. https://github.com/kazuhikoarase/qrcode-generator . License: ui/vendor/qrcode-LICENSE.txt
 
-sing-box 1.14.11 (GPL-3.0-or-later), https://github.com/SagerNet/sing-box/releases/tag/v1.14.11
-Source: source/sing-box-v1.14.11.zip. License: licenses/sing-box.txt.
+sing-box 1.14.12 (GPL-3.0-or-later), https://github.com/SagerNet/sing-box/releases/tag/v1.14.12
+Source: source/sing-box-v1.14.12.zip. License: licenses/sing-box.txt.

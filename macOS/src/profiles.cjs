@@ -88,7 +88,23 @@ function parseProfile(content,source='本地导入') {
   if(nodes.length>500)throw Error('单次最多导入 500 个节点');
   return {nodes,warnings};
 }
+// Xray 26.12.22 accepts flat outbound settings. Keep stored profiles portable.
 function toXray(node){
+  const out=profileOutbound(node);
+  if(!['socks','http','shadowsocks','trojan','vmess','vless'].includes(out.protocol))return out;
+  const s=out.settings;
+  if(!s)return out;
+  const key=['vmess','vless'].includes(out.protocol)?'vnext':'servers';
+  if(!(key in s))return out;
+  const list=s[key];
+  if(!Array.isArray(list)||list.length!==1||!list[0])throw Error('Xray 节点需要单个服务器');
+  const {users,...server}=list[0];
+  if(users!=null&&(!Array.isArray(users)||users.length>1))throw Error('Xray 节点只支持单个用户');
+  delete s[key];
+  Object.assign(s,server,users?.[0]||{});
+  return out;
+}
+function profileOutbound(node){
   if(node.xray)return structuredClone(node.xray);
   const p=node.mihomo;if(!p||!['vless','vmess','trojan','ss','socks5','http'].includes(p.type))throw Error('此节点暂不支持 Xray 转换');
   if(p.plugin||p['smux']?.enabled||p['dialer-proxy'])throw Error('此节点扩展参数暂不支持 Xray 转换');

@@ -136,9 +136,9 @@ body.glass-desktop{margin:12px;min-height:calc(100vh - 24px);border:1px solid #a
 #batch-apps .field,#batch-sites .field{margin:0;min-width:0}
 #batch-apps select,#batch-search,#batch-urls{width:100%;min-width:0;box-sizing:border-box}
 #batch-urls{min-height:110px;max-height:32vh;resize:vertical;line-height:1.55}
-.batch-tools,.batch-item,.batch-tools label,.batch-overwrite,.batch-entry{display:flex;align-items:center;gap:9px}
-.batch-tools,.batch-entry{justify-content:space-between;font-size:13px}
-.batch-entry{justify-content:flex-end;margin-bottom:8px}
+.batch-tools,.batch-item,.batch-tools label,.batch-overwrite{display:flex;align-items:center;gap:9px}
+.batch-tools{justify-content:space-between;font-size:13px}
+
 .batch-list{max-height:31vh;overflow:auto;overscroll-behavior:contain;border:1px solid #899bb644;border-radius:12px}
 .batch-item{padding:10px;cursor:pointer;font-size:14px;text-align:left}
 .batch-item+.batch-item{border-top:1px solid #899bb62e}

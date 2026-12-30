@@ -94,6 +94,27 @@ public final class Profiles {
     return rawXray(obj("protocol",protocol,"settings",settings,"streamSettings",stream),label,source);
   }
   public static JSONObject toXray(JSONObject node)throws Exception{
+    JSONObject out=profileOutbound(node);
+    String protocol=out.optString("protocol");
+    JSONObject settings=out.optJSONObject("settings");
+    if(settings==null||!Arrays.asList("socks","http","shadowsocks","trojan","vmess","vless").contains(protocol))return out;
+    String key=protocol.equals("vmess")||protocol.equals("vless")?"vnext":"servers";
+    if(!settings.has(key))return out;
+    JSONArray list=settings.getJSONArray(key);
+    if(list.length()!=1)throw new Exception("Xray 节点需要单个服务器");
+    JSONObject server=list.getJSONObject(0);
+    JSONArray users=server.optJSONArray("users");
+    if(server.has("users")&&(users==null||users.length()>1))throw new Exception("Xray 节点只支持单个用户");
+    settings.remove(key);
+    server.remove("users");
+    for(Iterator<String> it=server.keys();it.hasNext();){String k=it.next();settings.put(k,server.get(k));}
+    if(users!=null&&users.length()==1){
+      JSONObject user=users.getJSONObject(0);
+      for(Iterator<String> it=user.keys();it.hasNext();){String k=it.next();settings.put(k,user.get(k));}
+    }
+    return out;
+  }
+  private static JSONObject profileOutbound(JSONObject node)throws Exception{
     if(node.has("xray"))return copy(node.getJSONObject("xray"));JSONObject p=node.getJSONObject("mihomo");String type=p.getString("type"),network=p.optString("network","tcp");
     if(!Arrays.asList("vless","vmess","trojan","ss","socks5","http").contains(type)||p.has("plugin")||!Arrays.asList("tcp","ws","grpc").contains(network))throw new Exception("该节点暂不能转换到 Xray");
     JSONObject settings;String protocol=type;

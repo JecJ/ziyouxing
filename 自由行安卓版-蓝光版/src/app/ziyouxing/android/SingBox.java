@@ -77,7 +77,6 @@ public final class SingBox {
       "users",arr(obj("username","zyx","password",secret))));
     config.getJSONArray("outbounds").put(outbound(node,tag));
     config.getJSONObject("route").getJSONArray("rules").put(obj("inbound",arr(tag),"action","route","outbound",tag));
-    return obj("protocol","socks","tag",tag,"settings",obj("servers",arr(obj("address","127.0.0.1","port",port,
-      "users",arr(obj("user","zyx","pass",secret))))));
+    return obj("protocol","socks","tag",tag,"settings",obj("address","127.0.0.1","port",port,"user","zyx","pass",secret));
   }
 }

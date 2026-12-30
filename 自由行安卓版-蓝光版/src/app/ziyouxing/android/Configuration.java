@@ -25,7 +25,7 @@ public final class Configuration {
       }else if(engine.equals("mihomo")){
         if(!n.has("mihomo"))throw new Exception(n.getString("name")+" 需要 Xray");JSONObject p=copy(n.getJSONObject("mihomo"));p.put("name",tag);proxies.put(p);while(nextBridgePort==localPort||nextBridgePort==geoPort)nextBridgePort++;int port=nextBridgePort++;
         listeners.put(obj("name","l-"+id,"type","socks","listen","127.0.0.1","port",port,"udp",true,"proxy",tag));
-        out=obj("protocol","socks","tag",tag,"settings",obj("servers",arr(obj("address","127.0.0.1","port",port))));
+        out=obj("protocol","socks","tag",tag,"settings",obj("address","127.0.0.1","port",port));
       }else{out=Profiles.toXray(n);out.put("tag",tag);if(!n.optString("bridgeNodeId").isEmpty()){JSONObject stream=out.optJSONObject("streamSettings");if(stream==null)stream=new JSONObject();JSONObject sockopt=stream.optJSONObject("sockopt");if(sockopt==null)sockopt=new JSONObject();sockopt.put("dialerProxy","n-"+n.getString("bridgeNodeId"));stream.put("sockopt",sockopt);out.put("streamSettings",stream);}}
       b.engines.put(id,engine);if(id.equals(selected))selectedOut=out;else pending.add(out);
     }

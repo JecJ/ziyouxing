@@ -215,6 +215,7 @@
     const key = JSON.stringify({ page, nodes: state.nodes, apps: state.apps, selected: state.selected, settings: state.settings, subscriptions: state.subscriptions, rules: state.rules, groups: state.groups, expandedGroups: state.expandedGroups });
     if (!force && page !== "home" && key === renderKey) return;
     renderKey = key;
+    $("#header-add").setAttribute("aria-label", page === "apps" ? "\u6DFB\u52A0\u5E94\u7528" : page === "rules" ? "\u6DFB\u52A0\u7F51\u7AD9" : "\u6DFB\u52A0");
     $("#header-add").hidden = !["home", "nodes", "apps", "subscriptions", "rules"].includes(page);
     $("#content").innerHTML = (page === "home" ? "" : `<div class="glass-page-label"><div class="glass-kicker">ZIYOUXING / BLUEGLASS</div><h1>${{ nodes: "\u8282\u70B9\u7BA1\u7406", apps: "\u5206\u6D41", subscriptions: "\u6211\u7684\u8BA2\u9605", settings: "\u504F\u597D\u8BBE\u7F6E", rules: "\u5206\u6D41", logs: "\u8FD0\u884C\u8BB0\u5F55" }[page] || ""}</h1></div>`) + ({ home, nodes, apps, subscriptions, settings, rules, logs }[page] || home)();
     mountRouteTabs(page, state);
@@ -316,13 +317,13 @@
  </div>`;
   }
   function apps() {
-    return state.apps.length ? `<div class="batch-entry">${button("addApp", "\u591A\u9009\u5E94\u7528 \xB7 \u7EDF\u4E00\u8BBE\u7F6E", "small")}</div><div class="card app-routes">${state.apps.map(appRouteRow).join("")}</div>` : `<div class="card">${empty("\u229E", "\u6309\u5E94\u7528\u9009\u62E9\u8FDE\u63A5\u65B9\u5F0F", "\u9009\u62E9\u624B\u673A\u91CC\u5DF2\u5B89\u88C5\u7684\u5E94\u7528\u3002", button("addApp", "\u591A\u9009\u5E94\u7528", "primary"))}</div>`;
+    return state.apps.length ? `<div class="card app-routes">${state.apps.map(appRouteRow).join("")}</div>` : `<div class="card">${empty("\u229E", "\u6309\u5E94\u7528\u9009\u62E9\u8FDE\u63A5\u65B9\u5F0F", "\u9009\u62E9\u624B\u673A\u91CC\u5DF2\u5B89\u88C5\u7684\u5E94\u7528\u3002", "")}</div>`;
   }
   function subscriptions() {
     return (state.subscriptions.length ? state.subscriptions.map((s) => `<div class="card"><div class="row"><h2 data-user-text>${esc(s.name)}</h2><span class="badge">${s.count} \u8282\u70B9</span></div><p class="note">\u66F4\u65B0\u4E8E ${new Date(s.updatedAt).toLocaleString("zh-CN")}</p><div class="node-bottom">${button("updateSubscription", "\u66F4\u65B0\u8BA2\u9605", "", s.id)}${button("deleteSubscription", "\u5220\u9664", "link danger", s.id)}</div></div>`).join("") : `<div class="card">${empty("\u21BB", "\u6DFB\u52A0\u7B2C\u4E00\u4E2A\u8BA2\u9605", "\u652F\u6301\u5E38\u89C1 Clash YAML\u3001URI \u5217\u8868\u548C Base64\u3002", button("addSubscription", "\u6DFB\u52A0\u8BA2\u9605", "primary"))}</div>`) + `<p class="note">\u9996\u7248\u901A\u8FC7\u6309\u94AE\u624B\u52A8\u66F4\u65B0\u8BA2\u9605\u3002\u5BFC\u5165\u65F6\u4EC5\u63D0\u53D6\u8282\u70B9\uFF0C\u4E0D\u6267\u884C\u8FDC\u7A0B\u811A\u672C\u6216\u5916\u90E8\u63A7\u5236\u8BBE\u7F6E\u3002</p>`;
   }
   function settings() {
-    return `<div class="card"><form id="local-port-form" class="local-port-form"><div><h3>\u672C\u5730\u4EE3\u7406\u7AEF\u53E3</h3></div><div class="local-port-controls"><input type="number" name="port" min="1024" max="65535" step="1" value="${state.settings.localPort || 20808}" required aria-label="\u672C\u5730\u4EE3\u7406\u7AEF\u53E3"><button type="submit">\u4FDD\u5B58</button></div></form></div><div class="card compact-preferences"><div class="setting-row"><strong>\u754C\u9762\u8BED\u8A00</strong><select data-change="language" aria-label="\u754C\u9762\u8BED\u8A00">${options({ "zh-CN": "\u7B80\u4F53\u4E2D\u6587", "zh-TW": "\u7E41\u9AD4\u4E2D\u6587", en: "English" }, state.settings.language || "zh-CN")}</select></div><div class="setting-row"><strong>\u5916\u89C2\u4E3B\u9898</strong><select data-change="theme" aria-label="\u5916\u89C2\u4E3B\u9898">${options(themeLabels, state.settings.theme || "light")}</select></div></div><div class="card"><div class="setting-row"><div><strong>\u8FDE\u63A5\u6A21\u5F0F</strong><p>${modeLabels[state.settings.mode]}</p></div></div>${modes()}<div class="setting-row" data-action="goRules"><div><strong>\u7F51\u7AD9\u5206\u6D41</strong><p>\u59CB\u7EC8\u76F4\u8FDE\u3001\u4EE3\u7406\u6216\u963B\u6B62\u6307\u5B9A\u7F51\u7AD9</p></div><span class="chevron">\u203A</span></div><div class="setting-row" data-action="goLogs"><div><strong>\u8FD0\u884C\u8BB0\u5F55</strong><p>\u67E5\u770B\u672C\u6B21\u8FDE\u63A5\u4E8B\u4EF6</p></div><span class="chevron">\u203A</span></div></div><div class="card"><h2>\u81EA\u7531\u884C <span class="badge">\u84DD\u5149\u7248 0.1.1</span></h2><p class="note">Android 10 \u53CA\u4EE5\u4E0A \xB7 arm64 / x86_64<br>Mihomo 1.19.35 + Xray Android \u5E93 26.12.11 + sing-box 1.14.11</p></div>`;
+    return `<div class="card"><form id="local-port-form" class="local-port-form"><div><h3>\u672C\u5730\u4EE3\u7406\u7AEF\u53E3</h3></div><div class="local-port-controls"><input type="number" name="port" min="1024" max="65535" step="1" value="${state.settings.localPort || 20808}" required aria-label="\u672C\u5730\u4EE3\u7406\u7AEF\u53E3"><button type="submit">\u4FDD\u5B58</button></div></form></div><div class="card compact-preferences"><div class="setting-row"><strong>\u754C\u9762\u8BED\u8A00</strong><select data-change="language" aria-label="\u754C\u9762\u8BED\u8A00">${options({ "zh-CN": "\u7B80\u4F53\u4E2D\u6587", "zh-TW": "\u7E41\u9AD4\u4E2D\u6587", en: "English" }, state.settings.language || "zh-CN")}</select></div><div class="setting-row"><strong>\u5916\u89C2\u4E3B\u9898</strong><select data-change="theme" aria-label="\u5916\u89C2\u4E3B\u9898">${options(themeLabels, state.settings.theme || "light")}</select></div></div><div class="card"><div class="setting-row"><div><strong>\u8FDE\u63A5\u6A21\u5F0F</strong><p>${modeLabels[state.settings.mode]}</p></div></div>${modes()}<div class="setting-row" data-action="goRules"><div><strong>\u7F51\u7AD9\u5206\u6D41</strong><p>\u59CB\u7EC8\u76F4\u8FDE\u3001\u4EE3\u7406\u6216\u963B\u6B62\u6307\u5B9A\u7F51\u7AD9</p></div><span class="chevron">\u203A</span></div><div class="setting-row" data-action="goLogs"><div><strong>\u8FD0\u884C\u8BB0\u5F55</strong><p>\u67E5\u770B\u672C\u6B21\u8FDE\u63A5\u4E8B\u4EF6</p></div><span class="chevron">\u203A</span></div></div><div class="card"><h2>\u81EA\u7531\u884C <span class="badge">\u84DD\u5149\u7248 0.1.1</span></h2><p class="note">Android 10 \u53CA\u4EE5\u4E0A \xB7 arm64 / x86_64<br>Mihomo 1.19.36 + Xray Android \u5E93 26.12.22 + sing-box 1.14.12</p></div>`;
   }
   function websiteHost(raw) {
     const invalid = () => {
@@ -365,7 +366,7 @@
     update();
   }
   function rules() {
-    return `<div class="card"><div class="row"><strong>\u7F51\u7AD9\u89C4\u5219 \xB7 ${state.rules.length}</strong>${button("addRule", "\uFF0B \u6279\u91CF\u6DFB\u52A0", "primary")}</div>
+    return `<div class="card"><div class="row"><strong>\u7F51\u7AD9\u89C4\u5219 \xB7 ${state.rules.length}</strong></div>
  <p>\u4F18\u5148\u5339\u914D\u66F4\u5177\u4F53\u7684\u5B50\u57DF\u540D\uFF0C\u518D\u6309\u5E94\u7528\u5206\u6D41\u3002\u5DF2\u7ED5\u8FC7 VPN \u7684\u76F4\u8FDE\u5E94\u7528\u4E0D\u53D7\u5F71\u54CD\u3002</p></div>` + (state.rules.length ? `<div class="card app-routes">${state.rules.map((r) => `<div class="route-site"><strong class="site-host">${esc(r.domain)}</strong><span class="badge">${siteModes[r.mode]}</span>${button("editRule", "\u7F16\u8F91", "link", r.id)}${button("deleteRule", "\u5220\u9664", "link danger", r.id)}</div>`).join("")}</div>` : "");
   }
   function logs() {
@@ -614,10 +615,6 @@
         subscriptionModal();
         return;
       }
-      if (a === "addApp") {
-        await appPicker();
-        return;
-      }
       if (a === "editApp") {
         appModal(state.apps.find((a2) => a2.id === id));
         return;
@@ -628,8 +625,8 @@
         if (page === "rules") $("#page-viewport").scrollTop = 0;
         return;
       }
-      if (a === "addRule" || a === "editRule") {
-        siteDialog(a === "editRule" ? state.rules.find((r) => r.id === id) : null);
+      if (a === "editRule") {
+        siteDialog(state.rules.find((r) => r.id === id));
         return;
       }
       if (a === "shareNode") {
@@ -881,15 +878,8 @@
   $("#header-add").addEventListener("click", () => {
     if (page === "apps") appPicker().catch((e) => notice(e.message));
     else if (page === "subscriptions") subscriptionModal();
-    else if (page === "rules") document.dispatchEvent(new CustomEvent("add-rule"));
+    else if (page === "rules") addSites();
     else importModal();
-  });
-  document.addEventListener("add-rule", () => {
-    const b = document.createElement("button");
-    b.dataset.action = "addRule";
-    document.body.appendChild(b);
-    b.click();
-    b.remove();
   });
   call("state").then(receiveState).catch((e) => notice(e.message));
   ZyxGroupTransfer.init({ state: () => state, call, modal, notice, refresh: async () => {

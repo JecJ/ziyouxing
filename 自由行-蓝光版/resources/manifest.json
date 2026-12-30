@@ -1,21 +1,21 @@
 {
-  "builtAt": "2026-12-20T08:22:14.893079+00:00",
+  "builtAt": "2026-12-30T06:32:01.028108+00:00",
   "components": [
     {
       "name": "mihomo",
-      "version": "v1.19.35",
+      "version": "v1.19.36",
       "binary": "mihomo.exe",
-      "binarySha256": "c9fd94ddd922bbf0151d046f3b3db4f4be02da9f8bfc32cf288acde0cd507f27",
-      "source": "https://codeload.github.com/MetaCubeX/mihomo/zip/refs/tags/v1.19.35",
-      "sourceSha256": "158224195fb642cfa4c048b10acbc783852e87e0f46cddf4ac9c9133997e5d2a"
+      "binarySha256": "b52a72e207ada0074425e75e7bdf8c0cfdf30d5db507a6d9bc52acd7efa1a74b",
+      "source": "https://codeload.github.com/MetaCubeX/mihomo/zip/refs/tags/v1.19.36",
+      "sourceSha256": "fad45cd58fb5f1633daada332d7441a2f8235f7ae0183261ca80acadd2297f1c"
     },
     {
       "name": "Xray-core",
-      "version": "v26.11.9",
+      "version": "v26.12.22",
       "binary": "xray.exe",
-      "binarySha256": "1ca7a2cf61ba2c5d20b21a80d405b57933939751081cb289f07bd8ddf7cc3185",
-      "source": "https://codeload.github.com/XTLS/Xray-core/zip/refs/tags/v26.11.9",
-      "sourceSha256": "eab6fad20dfabc862c2537552e136e195de93d166c9a0bab72e408b4295eb7dc"
+      "binarySha256": "ae822a90c80378365c4656b6606b3f226d36aa7cd4c1255c37fb8f031fcab3eb",
+      "source": "https://codeload.github.com/XTLS/Xray-core/zip/refs/tags/v26.12.22",
+      "sourceSha256": "ed66ad438203b5a7b06e0b307b0edf273bef25c46e3e135c9459ce0accf81727"
     },
     {
       "name": "cn-domain.mrs",
@@ -39,11 +39,11 @@
     },
     {
       "name": "sing-box",
-      "version": "v1.14.11",
+      "version": "v1.14.12",
       "binary": "sing-box.exe",
-      "binarySha256": "221a7ecb4e3caa723f77976ed4e085d625f54d776d1425492aeef4a90cb814d6",
-      "source": "https://codeload.github.com/SagerNet/sing-box/zip/refs/tags/v1.14.11",
-      "sourceSha256": "1c0a5828e9727efdd22adb72240f148fde748bebdd88e8ca0811da76cf030831"
+      "binarySha256": "a6537f3611a5b3859569d4669cc25668d6989d90b2345782e8b94754a7fd168c",
+      "source": "https://codeload.github.com/SagerNet/sing-box/zip/refs/tags/v1.14.12",
+      "sourceSha256": "3683479005465a4a7d0ac4bc4cea1ef0ca740721737897fc826d6ea6b92a4ce5"
     }
   ]
 }

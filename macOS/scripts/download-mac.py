@@ -33,9 +33,9 @@ if __name__ == '__main__':
     selected = []
     specs = [
         ('electron/electron', 'v45.6.0', ['electron-v45.6.0-darwin-arm64.zip', 'electron-v45.6.0-darwin-x64.zip']),
-        ('MetaCubeX/mihomo', 'v1.19.35', ['mihomo-darwin-arm64-v1.19.35.gz', 'mihomo-darwin-amd64-compatible-v1.19.35.gz']),
-        ('XTLS/Xray-core', 'v26.11.9', ['Xray-macos-arm64-v8a.zip', 'Xray-macos-64.zip']),
-        ('SagerNet/sing-box','v1.14.11',['sing-box-1.14.11-darwin-arm64.tar.gz','sing-box-1.14.11-darwin-amd64.tar.gz']),
+        ('MetaCubeX/mihomo', 'v1.19.36', ['mihomo-darwin-arm64-v1.19.36.gz', 'mihomo-darwin-amd64-compatible-v1.19.36.gz']),
+        ('XTLS/Xray-core', 'v26.12.22', ['Xray-macos-arm64-v8a.zip', 'Xray-macos-64.zip']),
+        ('SagerNet/sing-box','v1.14.12',['sing-box-1.14.12-darwin-arm64.tar.gz','sing-box-1.14.12-darwin-amd64.tar.gz']),
     ]
     for repo, tag, names in specs:
         data = release(repo, tag)
