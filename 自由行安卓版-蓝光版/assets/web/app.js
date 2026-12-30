@@ -316,7 +316,7 @@
  </div>`;
   }
   function apps() {
-    return state.apps.length ? `<div class="card app-routes">${state.apps.map(appRouteRow).join("")}</div>` : `<div class="card">${empty("\u229E", "\u6309\u5E94\u7528\u9009\u62E9\u8FDE\u63A5\u65B9\u5F0F", "\u9009\u62E9\u624B\u673A\u91CC\u5DF2\u5B89\u88C5\u7684\u5E94\u7528\u3002", button("addApp", "\u6DFB\u52A0\u5E94\u7528", "primary"))}</div>`;
+    return state.apps.length ? `<div class="batch-entry">${button("addApp", "\u591A\u9009\u5E94\u7528 \xB7 \u7EDF\u4E00\u8BBE\u7F6E", "small")}</div><div class="card app-routes">${state.apps.map(appRouteRow).join("")}</div>` : `<div class="card">${empty("\u229E", "\u6309\u5E94\u7528\u9009\u62E9\u8FDE\u63A5\u65B9\u5F0F", "\u9009\u62E9\u624B\u673A\u91CC\u5DF2\u5B89\u88C5\u7684\u5E94\u7528\u3002", button("addApp", "\u591A\u9009\u5E94\u7528", "primary"))}</div>`;
   }
   function subscriptions() {
     return (state.subscriptions.length ? state.subscriptions.map((s) => `<div class="card"><div class="row"><h2 data-user-text>${esc(s.name)}</h2><span class="badge">${s.count} \u8282\u70B9</span></div><p class="note">\u66F4\u65B0\u4E8E ${new Date(s.updatedAt).toLocaleString("zh-CN")}</p><div class="node-bottom">${button("updateSubscription", "\u66F4\u65B0\u8BA2\u9605", "", s.id)}${button("deleteSubscription", "\u5220\u9664", "link danger", s.id)}</div></div>`).join("") : `<div class="card">${empty("\u21BB", "\u6DFB\u52A0\u7B2C\u4E00\u4E2A\u8BA2\u9605", "\u652F\u6301\u5E38\u89C1 Clash YAML\u3001URI \u5217\u8868\u548C Base64\u3002", button("addSubscription", "\u6DFB\u52A0\u8BA2\u9605", "primary"))}</div>`) + `<p class="note">\u9996\u7248\u901A\u8FC7\u6309\u94AE\u624B\u52A8\u66F4\u65B0\u8BA2\u9605\u3002\u5BFC\u5165\u65F6\u4EC5\u63D0\u53D6\u8282\u70B9\uFF0C\u4E0D\u6267\u884C\u8FDC\u7A0B\u811A\u672C\u6216\u5916\u90E8\u63A7\u5236\u8BBE\u7F6E\u3002</p>`;
@@ -342,6 +342,7 @@
   }
   const siteModes = { reject: "\u5C4F\u853D", direct: "\u76F4\u8FDE", proxy: "\u8D70\u4EE3\u7406" };
   function siteDialog(rule) {
+    if (!rule) return addSites();
     modal(rule ? "\u7F16\u8F91\u7F51\u7AD9" : "\u6DFB\u52A0\u7F51\u7AD9", `<form id="rule-form">
  <input type="hidden" name="id" value="${esc(rule ? rule.id : "")}">
  <div class="field"><label for="site-url">\u7F51\u5740\u6216\u57DF\u540D</label><input id="site-url" name="domain" inputmode="url" autocapitalize="none" spellcheck="false" autocomplete="off" value="${esc(rule ? rule.domain : "")}" placeholder="https://example.com/page" required>
@@ -364,7 +365,7 @@
     update();
   }
   function rules() {
-    return `<div class="card"><div class="row"><strong>\u7F51\u7AD9\u89C4\u5219 \xB7 ${state.rules.length}</strong>${button("addRule", "\uFF0B \u6DFB\u52A0\u7F51\u7AD9", "primary")}</div>
+    return `<div class="card"><div class="row"><strong>\u7F51\u7AD9\u89C4\u5219 \xB7 ${state.rules.length}</strong>${button("addRule", "\uFF0B \u6279\u91CF\u6DFB\u52A0", "primary")}</div>
  <p>\u4F18\u5148\u5339\u914D\u66F4\u5177\u4F53\u7684\u5B50\u57DF\u540D\uFF0C\u518D\u6309\u5E94\u7528\u5206\u6D41\u3002\u5DF2\u7ED5\u8FC7 VPN \u7684\u76F4\u8FDE\u5E94\u7528\u4E0D\u53D7\u5F71\u54CD\u3002</p></div>` + (state.rules.length ? `<div class="card app-routes">${state.rules.map((r) => `<div class="route-site"><strong class="site-host">${esc(r.domain)}</strong><span class="badge">${siteModes[r.mode]}</span>${button("editRule", "\u7F16\u8F91", "link", r.id)}${button("deleteRule", "\u5220\u9664", "link danger", r.id)}</div>`).join("")}</div>` : "");
   }
   function logs() {
@@ -394,10 +395,120 @@
     modal("\u6DFB\u52A0\u8BA2\u9605", `<form id="subscription-form"><div class="field"><label>\u673A\u573A / \u8BA2\u9605\u540D\u79F0\uFF08\u53EF\u7559\u7A7A\uFF09</label><input name="name" value="${esc(name)}" placeholder="\u7559\u7A7A\u81EA\u52A8\u8BC6\u522B\u673A\u573A\u540D\u79F0"></div><div class="field"><label>\u8BA2\u9605\u5730\u5740</label><input name="url" value="${esc(url)}" type="url" required placeholder="https://\u2026"><small>\u8BA2\u9605\u81EA\u52A8\u6210\u4E3A\u4E00\u7EC4\uFF0C\u4F18\u5148\u663E\u793A\u8BC6\u522B\u5230\u7684\u673A\u573A\u540D\u79F0\uFF0C\u65E0\u6CD5\u8BC6\u522B\u65F6\u4F7F\u7528\u57DF\u540D\u3002</small></div>${actions("\u4E0B\u8F7D\u5E76\u5BFC\u5165")}</form>`);
   }
   async function appPicker() {
-    modal("\u9009\u62E9\u5E94\u7528", '<p class="muted">\u6B63\u5728\u8BFB\u53D6\u5DF2\u5B89\u88C5\u7684\u5E94\u7528\u2026</p>');
-    const list = await call("apps");
-    modalData = { list };
-    $("#modal-body").innerHTML = `<input class="search" placeholder="\u641C\u7D22\u5E94\u7528" id="search"><div class="pick-list">${list.map((a, i) => `<button data-action="pickApp" data-id="${i}" data-search="${esc((a.name + a.package).toLowerCase())}"><span class="app-letter">${esc(a.name[0])}</span><div>${esc(a.name)}<div class="muted tiny">${esc(a.package)}</div></div></button>`).join("")}</div>`;
+    modal("\u9009\u62E9\u5E94\u7528", '<p class="muted">\u6B63\u5728\u8BFB\u53D6\u5E94\u7528\u2026</p>');
+    const byKey = /* @__PURE__ */ new Map(), chosen = /* @__PURE__ */ new Set(), existing = /* @__PURE__ */ new Set();
+    const key = (app) => app.package;
+    function merge(items, select) {
+      for (const app of items) {
+        const id = key(app);
+        if (!byKey.has(id)) byKey.set(id, app);
+        if (select) chosen.add(id);
+      }
+    }
+    merge(state.apps, false);
+    for (const id of byKey.keys()) existing.add(id);
+    try {
+      merge(await call("apps"), false);
+    } catch (e) {
+      notice(e.message);
+    }
+    if (!$("#modal").open) return;
+    modal("\u9009\u62E9\u5E94\u7528 \xB7 \u53EF\u591A\u9009", `<form id="batch-apps">
+   <input type="search" id="batch-search" placeholder="\u641C\u7D22\u5E94\u7528" autocomplete="off">
+   <div class="batch-tools"><label><input type="checkbox" id="batch-all">\u5168\u9009\u5F53\u524D\u7ED3\u679C</label><span id="batch-count" aria-live="polite"></span></div>
+   <div class="batch-list"></div>
+
+   <div class="field"><label>\u7EDF\u4E00\u8FDE\u63A5\u65B9\u5F0F</label><select name="mode">${options(appModes, "proxy")}</select></div>
+   <div class="field"><label>\u4EE3\u7406\u8282\u70B9</label><select name="nodeId">${nodeOptions(null)}</select></div>
+   ${actions("\u5E94\u7528\u8BBE\u7F6E")}</form>`);
+    const form = $("#batch-apps"), search = $("#batch-search"), all = $("#batch-all"), box = form.querySelector(".batch-list");
+    let visible = [];
+    function count() {
+      const n = visible.filter((id) => chosen.has(id)).length;
+      all.checked = !!n && n === visible.length;
+      all.indeterminate = n > 0 && n < visible.length;
+      all.disabled = !visible.length;
+      $("#batch-count").textContent = "\u5DF2\u9009 " + chosen.size + " \u4E2A";
+      form.querySelector("[type=submit]").disabled = !chosen.size;
+    }
+    function renderList() {
+      const q = search.value.trim().toLowerCase();
+      visible = [...byKey.keys()].filter((id) => (byKey.get(id).name + " " + id).toLowerCase().includes(q));
+      box.innerHTML = visible.map((id) => {
+        const app = byKey.get(id);
+        return `<label class="batch-item"><input type="checkbox" ${chosen.has(id) ? "checked" : ""}><span>${esc(app.name)}<small>${esc(app.package || app.path)}</small></span>${existing.has(id) ? "<small>\u5DF2\u8BBE\u7F6E</small>" : ""}</label>`;
+      }).join("") || '<p class="muted">\u6CA1\u6709\u5339\u914D\u7684\u5E94\u7528</p>';
+      box.scrollTop = 0;
+      count();
+    }
+    form.selectedApps = () => [...chosen].map((id) => byKey.get(id));
+    form.elements.mode.onchange = () => {
+      form.elements.nodeId.disabled = ["direct", "default"].includes(form.elements.mode.value);
+    };
+    search.oninput = renderList;
+    search.onkeydown = (e) => {
+      if (e.key === "Enter") e.preventDefault();
+    };
+    all.onchange = () => {
+      for (const id of visible) all.checked ? chosen.add(id) : chosen.delete(id);
+      renderList();
+    };
+    box.onchange = (e) => {
+      const id = visible[Array.from(box.querySelectorAll("input")).indexOf(e.target)];
+      if (id) {
+        e.target.checked ? chosen.add(id) : chosen.delete(id);
+        count();
+      }
+    };
+    renderList();
+  }
+  function batchSites(raw, overwrite) {
+    const existing = new Set(state.rules.map((r) => r.domain.toLowerCase()));
+    const domains = /* @__PURE__ */ new Set(), invalid = [];
+    let duplicates = 0, known = 0;
+    for (const value of raw.split(/[\s,，;；、]+/).filter(Boolean)) {
+      let host;
+      try {
+        host = websiteHost(value);
+      } catch {
+        invalid.push(value);
+        continue;
+      }
+      if (domains.has(host)) {
+        duplicates++;
+        continue;
+      }
+      domains.add(host);
+      if (existing.has(host)) known++;
+    }
+    if (invalid.length) throw Error("\u6709 " + invalid.length + " \u9879\u65E0\u6548\uFF0C\u8BF7\u68C0\u67E5 " + invalid[0].slice(0, 48));
+    const list = [...domains].filter((d) => overwrite || !existing.has(d));
+    const summary = "\u65B0\u589E " + (domains.size - known) + " \u4E2A \xB7 " + (overwrite ? "\u66F4\u65B0 " : "\u8DF3\u8FC7\u5DF2\u6709 ") + known + " \u4E2A \xB7 \u53BB\u91CD " + duplicates + " \u4E2A";
+    return { list, summary };
+  }
+  function addSites() {
+    modal("\u6279\u91CF\u6DFB\u52A0\u7F51\u7AD9", `<form id="batch-sites">
+ <div class="field"><label for="batch-urls">\u7F51\u5740\u6216\u57DF\u540D</label>
+ <textarea id="batch-urls" name="urls" rows="5" spellcheck="false" autocapitalize="none" placeholder="example.com&#10;https://www.example.org/path" required></textarea>
+ <small>\u6BCF\u884C\u4E00\u4E2A\uFF0C\u4E5F\u53EF\u7528\u7A7A\u683C\u6216\u9017\u53F7\u5206\u9694\u3002\u5339\u914D\u57DF\u540D\u53CA\u5B50\u57DF\u540D\uFF0C\u5FFD\u7565\u8DEF\u5F84\u548C\u53C2\u6570\u3002</small></div>
+ <div class="field"><label>\u7EDF\u4E00\u5904\u7406\u65B9\u5F0F</label><select name="mode">${options(siteModes, "reject")}</select></div>
+ <label class="batch-overwrite"><input type="checkbox" name="overwrite">\u540C\u65F6\u4FEE\u6539\u5DF2\u6709\u7F51\u7AD9\u7684\u89C4\u5219</label>
+ <p id="batch-preview" aria-live="polite"></p>
+ ${actions("\u5E94\u7528\u8BBE\u7F6E")}</form>`);
+    const form = $("#batch-sites"), preview = $("#batch-preview"), save = form.querySelector("[type=submit]");
+    function update() {
+      save.disabled = true;
+      try {
+        const result = batchSites(form.elements.urls.value, form.elements.overwrite.checked);
+        preview.textContent = result.summary;
+        save.disabled = !result.list.length;
+      } catch (e) {
+        preview.textContent = e.message;
+      }
+    }
+    form.oninput = update;
+    form.onchange = update;
+    update();
   }
   function appModal(a) {
     modalData = a;
@@ -505,10 +616,6 @@
       }
       if (a === "addApp") {
         await appPicker();
-        return;
-      }
-      if (a === "pickApp") {
-        appModal(modalData.list[Number(id)]);
         return;
       }
       if (a === "editApp") {
@@ -745,7 +852,18 @@
         close();
       } else if (f.getAttribute("id") === "import-form") imported(await call("import", data));
       else if (f.getAttribute("id") === "subscription-form") imported(await call("subscription", data));
-      else if (f.getAttribute("id") === "app-form") {
+      else if (f.id === "batch-apps") {
+        const items = f.selectedApps();
+        if (!items.length) throw Error("\u8BF7\u9009\u62E9\u5E94\u7528");
+        await call("saveApp", { items, mode: data.mode, nodeId: data.nodeId || "" });
+        close();
+      } else if (f.id === "batch-sites") {
+        const overwrite = !!data.overwrite;
+        const { list } = batchSites(data.urls, overwrite);
+        if (!list.length) throw Error("\u6CA1\u6709\u53EF\u4FDD\u5B58\u7684\u57DF\u540D");
+        await call("saveRule", { domains: list, mode: data.mode, overwrite });
+        close();
+      } else if (f.getAttribute("id") === "app-form") {
         await call("saveApp", { ...modalData, ...data });
         close();
       } else if (f.getAttribute("id") === "rule-form") {

@@ -40,11 +40,12 @@ function updateTray(){
 }
 async function save(){if(!safeStorage.isEncryptionAvailable())throw Error('系统凭据加密不可用，请先解锁 macOS 登录钥匙串');const encoded=safeStorage.encryptString(JSON.stringify(state));const temp=storeFile+'.tmp';await fs.writeFile(temp,encoded);await fs.rename(temp,storeFile);}
 async function load(){try{const raw=await fs.readFile(storeFile);const stored=JSON.parse(safeStorage.decryptString(raw));return {...defaults(),...stored,settings:{...defaults().settings,...stored.settings}};}catch(e){if(e.code==='ENOENT')return defaults();throw Error('本地资料无法解密，请保留资料文件并检查 macOS 登录钥匙串是否已解锁。');}}
-async function applyWebsiteRules(rules){
+async function applyRoutingRules(rules,apps=state.apps){
+  const previousApps=state.apps;
   const reconnect=runtime.status==='connected',previous=state.rules;
   await disconnectBeforeEdit();
-  state.rules=rules;
-  try{await save();}catch(error){state.rules=previous;throw error;}
+  state.rules=rules;state.apps=apps;
+  try{await save();}catch(error){state.rules=previous;state.apps=previousApps;throw error;}
   finally{if(reconnect)await runtime.start(state);}
 }
 async function disconnectBeforeEdit(){if(runtime.busy)throw Error('连接正在切换，请稍候');if(runtime.status==='connected')await runtime.stop();}
@@ -88,19 +89,42 @@ const actions={
   async nodePreference(p){const n=state.nodes.find(n=>n.id===p.id);if(!n||!['auto','mihomo','xray','singbox'].includes(p.preference))throw Error('设置无效');if(p.preference==='singbox'&&!require('./singbox.cjs').supports(n))throw Error('此节点不支持 sing-box');if(p.preference==='mihomo'&&!n.mihomo)throw Error('该节点仅支持 Xray');if(p.preference==='xray'&&!canXray(n))throw Error('该节点不能转换到 Xray');await disconnectBeforeEdit();n.preference=p.preference;await save();},
   async deleteNode(p){checkBridgeReferences(state.nodes,[p.id]);if(state.apps.some(a=>a.nodeId===p.id))throw Error('请先解除应用对该节点的指定');await disconnectBeforeEdit();state.nodes=state.nodes.filter(n=>n.id!==p.id);if(state.selected===p.id)state.selected=state.nodes[0]?.id||null;await save();},
   async testNode(p){nodeTester ||= new NodeTester(runtime.resourceDir);return nodeTester.run(structuredClone(state),p.id,p.kind||'delay');},
-  async chooseApp(){if(platform.isMac){const result=await dialog.showOpenDialog(win,{title:'选择应用程序',defaultPath:'/Applications',properties:['openFile'],filters:[{name:'macOS 应用',extensions:['app']}]});return result.canceled?null:platform.applicationInfo(result.filePaths[0]);}const r=await dialog.showOpenDialog(win,{title:'选择应用程序',properties:['openFile'],filters:[{name:'Windows 应用',extensions:['exe']}]});if(r.canceled)return null;const file=r.filePaths[0];return {name:path.basename(file,'.exe'),process:path.basename(file),path:file};},
+  async chooseApp(){if(platform.isMac){const result=await dialog.showOpenDialog(win,{title:'选择应用程序',defaultPath:'/Applications',properties:['openFile','multiSelections'],filters:[{name:'macOS 应用',extensions:['app']}]});return result.canceled?null:Promise.all(result.filePaths.map(file=>platform.applicationInfo(file)));}const r=await dialog.showOpenDialog(win,{title:'选择应用程序',properties:['openFile','multiSelections'],filters:[{name:'Windows 应用',extensions:['exe']}]});if(r.canceled)return null;return r.filePaths.map(file=>({name:path.basename(file,'.exe'),process:path.basename(file),path:file}));},
   async runningApps(){if(platform.isMac)return platform.runningMacApps();const {stdout}=await promisify(execFile)('powershell.exe',['-NoProfile','-NonInteractive','-Command',"[Console]::OutputEncoding=[Text.UTF8Encoding]::new(); Get-Process | Where-Object { $_.Path -and $_.MainWindowHandle -ne 0 } | Select-Object ProcessName,Path -Unique | ConvertTo-Json -Compress"],{windowsHide:true,timeout:10000,encoding:'utf8'});if(!stdout.trim())return [];return [].concat(JSON.parse(stdout)).map(p=>({name:p.ProcessName,path:p.Path,process:path.basename(p.Path)})).filter(p=>!p.process.toLowerCase().includes('ziyouxing'));},
-  async saveApp(p){if(!p.path||!path.isAbsolute(p.path)||(!platform.isMac&&!p.path.toLowerCase().endsWith('.exe'))||/[\r\n,]/.test(p.path))throw Error('请选择有效的应用程序文件');if(!['default','smart','direct','proxy'].includes(p.mode))throw Error('无效连接方式');if(p.nodeId&&!state.nodes.some(n=>n.id===p.nodeId))throw Error('指定节点不存在');await disconnectBeforeEdit();const item={id:p.id||randomUUID(),name:String(p.name||path.basename(p.path,'.exe')).slice(0,80),process:path.basename(p.path),path:p.path,mode:p.mode,nodeId:p.nodeId||null};const i=state.apps.findIndex(a=>a.id===item.id||a.path.toLowerCase()===item.path.toLowerCase());if(i<0)state.apps.push(item);else state.apps[i]=item;await save();},
+  async saveApp(input){
+    const items=input.items||[input];
+    if(!Array.isArray(items)||!items.length)throw Error('请选择应用');
+    const apps=state.apps.slice();
+    for(const item of items){
+      const p={...item,mode:input.mode,nodeId:input.nodeId};
+      if(!p.path||!path.isAbsolute(p.path)||(!platform.isMac&&!p.path.toLowerCase().endsWith('.exe'))||/[\r\n,]/.test(p.path))throw Error('请选择有效的应用程序文件');if(!['default','smart','direct','proxy'].includes(p.mode))throw Error('无效连接方式');if(p.nodeId&&!state.nodes.some(n=>n.id===p.nodeId))throw Error('指定节点不存在');
+      const i=apps.findIndex(a=>a.id===p.id||a.path.toLowerCase()===p.path.toLowerCase());
+      const next={id:apps[i]?.id||randomUUID(),name:String(p.name||path.basename(p.path,'.exe')).slice(0,80),
+        process:path.basename(p.path),path:p.path,mode:p.mode,nodeId:['smart','proxy'].includes(p.mode)?p.nodeId||null:null};
+      if(i<0)apps.push(next);else apps[i]=next;
+    }
+    await applyRoutingRules(state.rules,apps);
+  },
   async deleteApp(p){await disconnectBeforeEdit();state.apps=state.apps.filter(a=>a.id!==p.id);await save();},
   async saveRule(p){
-    const domain=String(p.domain||'').trim().toLowerCase();
-    if(domain.length>253||!domain.includes('.')||/\.\d+$/.test(domain)||!domain.split('.').every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x))||!['direct','proxy','reject'].includes(p.mode))throw Error('域名规则无效');
-    if(p.id&&!state.rules.some(r=>r.id===p.id))throw Error('网站规则已不存在');
-    if(state.rules.some(r=>r.domain.toLowerCase()===domain&&r.id!==p.id))throw Error('该网站已有规则，请直接编辑');
-    const rule={id:p.id||randomUUID(),domain,mode:p.mode};
-    await applyWebsiteRules(p.id?state.rules.map(r=>r.id===p.id?rule:r):[...state.rules,rule]);
+    const domains=p.domains||[p.domain],rules=state.rules.slice();
+    if(!Array.isArray(domains)||!domains.length||p.id&&domains.length!==1)throw Error('请输入网址');
+    const byHost=new Map(rules.map((r,i)=>[r.domain.toLowerCase(),i]));
+    for(const raw of domains){
+      const domain=String(raw||'').trim().toLowerCase();
+      if(domain.length>253||!domain.includes('.')||/\.\d+$/.test(domain)||!domain.split('.').every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x))||!['direct','proxy','reject'].includes(p.mode))throw Error('域名规则无效');
+      let index=byHost.get(domain);
+      if(p.id){
+        if(index!=null&&rules[index].id!==p.id)throw Error('该网站已有规则，请直接编辑');
+        index=rules.findIndex(r=>r.id===p.id);
+        if(index<0)throw Error('网站规则已不存在');
+      }else if(index!=null&&!p.overwrite)continue;
+      if(index==null){byHost.set(domain,rules.length);rules.push({id:randomUUID(),domain,mode:p.mode});}
+      else rules[index]={...rules[index],domain,mode:p.mode};
+    }
+    await applyRoutingRules(rules);
   },
-  async deleteRule(p){await applyWebsiteRules(state.rules.filter(r=>r.id!==p.id));},
+  async deleteRule(p){await applyRoutingRules(state.rules.filter(r=>r.id!==p.id));},
   async settings(p){const next={...state.settings},wasConnected=runtime.status==='connected';
     if(p.localPort!==undefined){if(!Number.isInteger(p.localPort)||p.localPort<1024||p.localPort>65535)throw Error('端口须为 1024～65535 的整数');next.localPort=p.localPort;}
     if(p.language!==undefined){if(!['zh-CN','zh-TW','en'].includes(p.language))throw Error('无效语言');next.language=p.language;}

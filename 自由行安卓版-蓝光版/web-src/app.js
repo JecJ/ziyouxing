@@ -131,8 +131,8 @@ function appRouteRow(a){
 }
 function apps(){
  return (state.apps.length
-   ?`<div class="card app-routes">${state.apps.map(appRouteRow).join('')}</div>`
-   :`<div class="card">${empty('⊞','按应用选择连接方式','选择手机里已安装的应用。',button('addApp','添加应用','primary'))}</div>`);
+   ?`<div class="batch-entry">${button('addApp','多选应用 · 统一设置','small')}</div><div class="card app-routes">${state.apps.map(appRouteRow).join('')}</div>`
+   :`<div class="card">${empty('⊞','按应用选择连接方式','选择手机里已安装的应用。',button('addApp','多选应用','primary'))}</div>`);
 }
 function subscriptions(){return (state.subscriptions.length?state.subscriptions.map(s=>`<div class="card"><div class="row"><h2 data-user-text>${esc(s.name)}</h2><span class="badge">${s.count} 节点</span></div><p class="note">更新于 ${new Date(s.updatedAt).toLocaleString('zh-CN')}</p><div class="node-bottom">${button('updateSubscription','更新订阅','',s.id)}${button('deleteSubscription','删除','link danger',s.id)}</div></div>`).join(''):`<div class="card">${empty('↻','添加第一个订阅','支持常见 Clash YAML、URI 列表和 Base64。',button('addSubscription','添加订阅','primary'))}</div>`)+`<p class="note">首版通过按钮手动更新订阅。导入时仅提取节点，不执行远程脚本或外部控制设置。</p>`;}
 function settings(){return `<div class="card"><form id="local-port-form" class="local-port-form"><div><h3>本地代理端口</h3></div><div class="local-port-controls"><input type="number" name="port" min="1024" max="65535" step="1" value="${state.settings.localPort||20808}" required aria-label="本地代理端口"><button type="submit">保存</button></div></form></div><div class="card compact-preferences"><div class="setting-row"><strong>界面语言</strong><select data-change="language" aria-label="界面语言">${options({'zh-CN':'简体中文','zh-TW':'繁體中文',en:'English'},state.settings.language||'zh-CN')}</select></div><div class="setting-row"><strong>外观主题</strong><select data-change="theme" aria-label="外观主题">${options(themeLabels,state.settings.theme||'light')}</select></div></div><div class="card"><div class="setting-row"><div><strong>连接模式</strong><p>${modeLabels[state.settings.mode]}</p></div></div>${modes()}<div class="setting-row" data-action="goRules"><div><strong>网站分流</strong><p>始终直连、代理或阻止指定网站</p></div><span class="chevron">›</span></div><div class="setting-row" data-action="goLogs"><div><strong>运行记录</strong><p>查看本次连接事件</p></div><span class="chevron">›</span></div></div><div class="card"><h2>自由行 <span class="badge">蓝光版 0.1.1</span></h2><p class="note">Android 10 及以上 · arm64 / x86_64<br>Mihomo 1.19.35 + Xray Android 库 26.12.11 + sing-box 1.14.11</p></div>`;}
@@ -147,6 +147,7 @@ function websiteHost(raw){
 }
 const siteModes={reject:'屏蔽',direct:'直连',proxy:'走代理'};
 function siteDialog(rule){
+ if(!rule)return addSites();
  modal(rule?'编辑网站':'添加网站',`<form id="rule-form">
  <input type="hidden" name="id" value="${esc(rule?rule.id:'')}">
  <div class="field"><label for="site-url">网址或域名</label><input id="site-url" name="domain" inputmode="url" autocapitalize="none" spellcheck="false" autocomplete="off" value="${esc(rule?rule.domain:'')}" placeholder="https://example.com/page" required>
@@ -161,7 +162,7 @@ function siteDialog(rule){
  input.addEventListener('input',update);update();
 }
 function rules(){
- return `<div class="card"><div class="row"><strong>网站规则 · ${state.rules.length}</strong>${button('addRule','＋ 添加网站','primary')}</div>
+ return `<div class="card"><div class="row"><strong>网站规则 · ${state.rules.length}</strong>${button('addRule','＋ 批量添加','primary')}</div>
  <p>优先匹配更具体的子域名，再按应用分流。已绕过 VPN 的直连应用不受影响。</p></div>`+
  (state.rules.length?`<div class="card app-routes">${state.rules.map(r=>`<div class="route-site"><strong class="site-host">${esc(r.domain)}</strong><span class="badge">${siteModes[r.mode]}</span>${button('editRule','编辑','link',r.id)}${button('deleteRule','删除','link danger',r.id)}</div>`).join('')}</div>`:'');
 }
@@ -172,7 +173,94 @@ $('#modal').addEventListener('cancel',e=>{e.preventDefault();close();});
 const actions=(label='保存')=>`<div class="modal-actions">${button('cancel','取消')}<button type="submit" class="primary">${label}</button></div>`;
 function importModal(text=''){modal('导入节点',`<form id="import-form"><div class="import-meta"><div class="field"><label>来源名称</label><input name="name" placeholder="例如：我的自建节点"></div><div class="field"><label>分组</label><select name="groupId">${ZyxGroups.options(state,'')}</select></div></div><div class="field import-text"><label>节点链接或配置</label><textarea name="text" rows="1" wrap="off" placeholder="粘贴节点链接或配置" required spellcheck="false">${esc(text)}</textarea></div><div class="row">${button('scanQr','扫码导入','link')}${button('file','选择本地文件','link')}${ZyxBridge.addButton()}${button('addSubscription','订阅地址','link')}</div>${actions('导入')}</form>`);if(text)ZyxGroupWorkflows.preview(document.querySelector('#import-form'));}
 function subscriptionModal(url='',name=''){modal('添加订阅',`<form id="subscription-form"><div class="field"><label>机场 / 订阅名称（可留空）</label><input name="name" value="${esc(name)}" placeholder="留空自动识别机场名称"></div><div class="field"><label>订阅地址</label><input name="url" value="${esc(url)}" type="url" required placeholder="https://…"><small>订阅自动成为一组，优先显示识别到的机场名称，无法识别时使用域名。</small></div>${actions('下载并导入')}</form>`);}
-async function appPicker(){modal('选择应用','<p class="muted">正在读取已安装的应用…</p>');const list=await call('apps');modalData={list};$('#modal-body').innerHTML=`<input class="search" placeholder="搜索应用" id="search"><div class="pick-list">${list.map((a,i)=>`<button data-action="pickApp" data-id="${i}" data-search="${esc((a.name+a.package).toLowerCase())}"><span class="app-letter">${esc(a.name[0])}</span><div>${esc(a.name)}<div class="muted tiny">${esc(a.package)}</div></div></button>`).join('')}</div>`;}
+async function appPicker(){
+ modal('选择应用','<p class="muted">正在读取应用…</p>');
+ const byKey=new Map(),chosen=new Set(),existing=new Set();
+ const key=app=>app.package;
+ function merge(items,select){
+   for(const app of items){
+     const id=key(app);
+     if(!byKey.has(id))byKey.set(id,app);
+     if(select)chosen.add(id);
+   }
+ }
+ merge(state.apps,false);
+ for(const id of byKey.keys())existing.add(id);
+ try{merge(await call('apps'),false)}catch(e){notice(e.message)}
+ if(!$('#modal').open)return;
+ modal('选择应用 · 可多选',`<form id="batch-apps">
+   <input type="search" id="batch-search" placeholder="搜索应用" autocomplete="off">
+   <div class="batch-tools"><label><input type="checkbox" id="batch-all">全选当前结果</label><span id="batch-count" aria-live="polite"></span></div>
+   <div class="batch-list"></div>
+
+   <div class="field"><label>统一连接方式</label><select name="mode">${options(appModes,'proxy')}</select></div>
+   <div class="field"><label>代理节点</label><select name="nodeId">${nodeOptions(null)}</select></div>
+   ${actions('应用设置')}</form>`);
+ const form=$('#batch-apps'),search=$('#batch-search'),all=$('#batch-all'),box=form.querySelector('.batch-list');
+ let visible=[];
+ function count(){
+   const n=visible.filter(id=>chosen.has(id)).length;
+   all.checked=!!n&&n===visible.length;all.indeterminate=n>0&&n<visible.length;all.disabled=!visible.length;
+   $('#batch-count').textContent='已选 '+chosen.size+' 个';
+   form.querySelector('[type=submit]').disabled=!chosen.size;
+ }
+ function renderList(){
+   const q=search.value.trim().toLowerCase();
+   visible=[...byKey.keys()].filter(id=>(byKey.get(id).name+' '+id).toLowerCase().includes(q));
+   box.innerHTML=visible.map(id=>{
+     const app=byKey.get(id);
+     return `<label class="batch-item"><input type="checkbox" ${chosen.has(id)?'checked':''}><span>${esc(app.name)}<small>${esc(app.package||app.path)}</small></span>${existing.has(id)?'<small>已设置</small>':''}</label>`;
+   }).join('')||'<p class="muted">没有匹配的应用</p>';
+   box.scrollTop=0;count();
+ }
+ form.selectedApps=()=>[...chosen].map(id=>byKey.get(id));
+ form.elements.mode.onchange=()=>{form.elements.nodeId.disabled=['direct','default'].includes(form.elements.mode.value)};
+ search.oninput=renderList;
+ search.onkeydown=e=>{if(e.key==='Enter')e.preventDefault()};
+ all.onchange=()=>{for(const id of visible)all.checked?chosen.add(id):chosen.delete(id);renderList()};
+ box.onchange=e=>{
+   const id=visible[Array.from(box.querySelectorAll('input')).indexOf(e.target)];
+   if(id){e.target.checked?chosen.add(id):chosen.delete(id);count()}
+ };
+
+ renderList();
+}
+function batchSites(raw,overwrite){
+ const existing=new Set(state.rules.map(r=>r.domain.toLowerCase()));
+ const domains=new Set(),invalid=[];
+ let duplicates=0,known=0;
+ for(const value of raw.split(/[\s,，;；、]+/).filter(Boolean)){
+   let host;
+   try{host=websiteHost(value)}catch{invalid.push(value);continue}
+   if(domains.has(host)){duplicates++;continue}
+   domains.add(host);
+   if(existing.has(host))known++;
+ }
+ if(invalid.length)throw Error('有 '+invalid.length+' 项无效，请检查 '+invalid[0].slice(0,48));
+ const list=[...domains].filter(d=>overwrite||!existing.has(d));
+ const summary='新增 '+(domains.size-known)+' 个 · '+(overwrite?'更新 ':'跳过已有 ')+known+' 个 · 去重 '+duplicates+' 个';
+ return {list,summary};
+}
+function addSites(){
+ modal('批量添加网站',`<form id="batch-sites">
+ <div class="field"><label for="batch-urls">网址或域名</label>
+ <textarea id="batch-urls" name="urls" rows="5" spellcheck="false" autocapitalize="none" placeholder="example.com&#10;https://www.example.org/path" required></textarea>
+ <small>每行一个，也可用空格或逗号分隔。匹配域名及子域名，忽略路径和参数。</small></div>
+ <div class="field"><label>统一处理方式</label><select name="mode">${options(siteModes,'reject')}</select></div>
+ <label class="batch-overwrite"><input type="checkbox" name="overwrite">同时修改已有网站的规则</label>
+ <p id="batch-preview" aria-live="polite"></p>
+ ${actions('应用设置')}</form>`);
+ const form=$('#batch-sites'),preview=$('#batch-preview'),save=form.querySelector('[type=submit]');
+ function update(){
+   save.disabled=true;
+   try{
+     const result=batchSites(form.elements.urls.value,form.elements.overwrite.checked);
+     preview.textContent=result.summary;
+     save.disabled=!result.list.length;
+   }catch(e){preview.textContent=e.message}
+ }
+ form.oninput=update;form.onchange=update;update();
+}
 function appModal(a){modalData=a;modal('应用连接方式',`<form id="app-form"><div class="field"><label>应用</label><input value="${esc(a.name)}" readonly><small>${esc(a.package)}</small></div><div class="field"><label>连接方式</label><select name="mode">${options(appModes,a.mode||'proxy')}</select></div><div class="field"><label>代理节点</label><select name="nodeId">${nodeOptions(a.nodeId)}</select><small>智能分流只让该应用的国外请求使用所选节点。</small></div>${actions()}</form>`);}
 function imported(r){close();notice(`已导入 ${r.count} 个节点`+(r.warnings?.length?'\n'+r.warnings.join('\n'):''));}
 document.addEventListener('click',async e=>{const card=e.target.closest('.node-selectable');if(card&&!e.target.closest('button,select,option,input')){if(suppressedNode===card.dataset.nodeId&&Date.now()<suppressUntil){e.preventDefault();return;}if(card.classList.contains('delete-open')||card.classList.contains('share-open')){hideNodeDelete();return;}hideNodeDelete();await selectCard(card);return;}if(!card)hideNodeDelete();const nav=e.target.closest('[data-page]');if(nav){switchMainPage(nav.dataset.page);return;}const el=e.target.closest('[data-action]');if(!el)return;const {action:a,id}=el.dataset;try{
@@ -183,7 +271,7 @@ document.addEventListener('click',async e=>{const card=e.target.closest('.node-s
     if(a==='newGroup'||a==='editGroup'){modal(a==='newGroup'?'新建分组':'重命名分组',ZyxGroups.form(state,a==='editGroup'?id:null));return;}
     if(a==='toggleGroup'||a==='collapseGroups'||a==='expandGroups'){let ids=ZyxGroups.expanded(state);if(a==='collapseGroups')ids=[];else if(a==='expandGroups')ids=ZyxGroups.list(state).map(g=>g.id);else ids=ids.includes(id)?ids.filter(x=>x!==id):ids.concat(id);await call('groupExpansion',{ids});state=await call('state');render();return;}
     if(a==='deleteGroup'){modalData={action:a,id};modal('删除分组',`<p class="muted">只移除分组，保留节点。节点将回到原订阅分组或未分组。</p><div class="modal-actions">${button('cancel','取消')}${button('confirmDelete','删除分组','danger')}</div>`);return;}
-if(a==='togglePickerGroup'){if(pickerExpanded.has(id))pickerExpanded.delete(id);else pickerExpanded.add(id);filterNodePicker();return;}if(a==='nodeMenu'){showNodeMenu(document.querySelector('.node-selectable[data-node-id="'+id+'"]'));return;}if(a==='openNodePicker'){nodePicker();return;}if(a==='pickHomeNode'){if(id===state.selected){close();return;}if(busy()){notice('连接正在切换，请稍候',3000);return;}el.disabled=true;await call('select',{id});state=await call('state');close();render(true);return;}if(a==='import'){importModal();return;}if(a==='addSubscription'){subscriptionModal();return;}if(a==='addApp'){await appPicker();return;}if(a==='pickApp'){appModal(modalData.list[Number(id)]);return;}if(a==='editApp'){appModal(state.apps.find(a=>a.id===id));return;}
+if(a==='togglePickerGroup'){if(pickerExpanded.has(id))pickerExpanded.delete(id);else pickerExpanded.add(id);filterNodePicker();return;}if(a==='nodeMenu'){showNodeMenu(document.querySelector('.node-selectable[data-node-id="'+id+'"]'));return;}if(a==='openNodePicker'){nodePicker();return;}if(a==='pickHomeNode'){if(id===state.selected){close();return;}if(busy()){notice('连接正在切换，请稍候',3000);return;}el.disabled=true;await call('select',{id});state=await call('state');close();render(true);return;}if(a==='import'){importModal();return;}if(a==='addSubscription'){subscriptionModal();return;}if(a==='addApp'){await appPicker();return;}if(a==='editApp'){appModal(state.apps.find(a=>a.id===id));return;}
   if(a==='goNodes'||a==='goRules'||a==='goLogs'){page=a==='goNodes'?'nodes':a==='goRules'?'rules':'logs';render(true);if(page==='rules')$('#page-viewport').scrollTop=0;return;}
   if(a==='addRule'||a==='editRule'){siteDialog(a==='editRule'?state.rules.find(r=>r.id===id):null);return;}
   if(a==='shareNode'){shareOptions(id);return;}
@@ -216,7 +304,16 @@ document.addEventListener('keydown',e=>{const card=e.target.closest('.node-selec
 
 document.addEventListener('change',async e=>{const el=e.target;if(['language','theme'].includes(el.dataset.change)){try{await call('settings',{[el.dataset.change]:el.value});state=await call('state');render(true);}catch(error){notice(error.message);}return;}if(['preference','node-group'].includes(el.dataset.change)){try{el.disabled=true;await call(el.dataset.change==='preference'?'preference':'moveNodeGroup',{id:el.dataset.id,preference:el.value,groupId:el.value});}catch(error){notice(error.message);render(true);}finally{el.disabled=false;}}});
 document.addEventListener('input',e=>{if(e.target.id==='search'){const value=e.target.value.toLowerCase();ZyxGroups.filter(document, value);}});
-document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,data=Object.fromEntries(new FormData(f));const btn=f.querySelector('[type=submit]');btn.disabled=true;try{if(f.getAttribute('id')==='group-form'){await call('saveGroup',data);close();}else if(f.getAttribute('id')==='import-form')imported(await call('import',data));else if(f.getAttribute('id')==='subscription-form')imported(await call('subscription',data));else if(f.getAttribute('id')==='app-form'){await call('saveApp',{...modalData,...data});close();}else if(f.getAttribute('id')==='rule-form'){data.domain=websiteHost(data.domain);await call('saveRule',data);close();}}catch(error){notice(error.message);}finally{btn.disabled=false;}});
+document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,data=Object.fromEntries(new FormData(f));const btn=f.querySelector('[type=submit]');btn.disabled=true;try{if(f.getAttribute('id')==='group-form'){await call('saveGroup',data);close();}else if(f.getAttribute('id')==='import-form')imported(await call('import',data));else if(f.getAttribute('id')==='subscription-form')imported(await call('subscription',data));else if(f.id==='batch-apps'){
+ const items=f.selectedApps();
+ if(!items.length)throw Error('请选择应用');
+ await call('saveApp',{items,mode:data.mode,nodeId:data.nodeId||''});close();
+}else if(f.id==='batch-sites'){
+ const overwrite=!!data.overwrite;
+ const {list}=batchSites(data.urls,overwrite);
+ if(!list.length)throw Error('没有可保存的域名');
+ await call('saveRule',{domains:list,mode:data.mode,overwrite});close();
+}else if(f.getAttribute('id')==='app-form'){await call('saveApp',{...modalData,...data});close();}else if(f.getAttribute('id')==='rule-form'){data.domain=websiteHost(data.domain);await call('saveRule',data);close();}}catch(error){notice(error.message);}finally{btn.disabled=false;}});
 $('#close').addEventListener('click',close);$('#header-add').addEventListener('click',()=>{if(page==='apps')appPicker().catch(e=>notice(e.message));else if(page==='subscriptions')subscriptionModal();else if(page==='rules')document.dispatchEvent(new CustomEvent('add-rule'));else importModal();});
 document.addEventListener('add-rule',()=>{const b=document.createElement('button');b.dataset.action='addRule';document.body.appendChild(b);b.click();b.remove();});
 call('state').then(receiveState).catch(e=>notice(e.message));
