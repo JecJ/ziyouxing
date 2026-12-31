@@ -7,7 +7,7 @@ app.whenReady().then(async()=>{
  win=new BrowserWindow({show:false,width:410,height:890,webPreferences:{preload:path.join(__dirname,'preview-preload.cjs'),sandbox:true,contextIsolation:true,backgroundThrottling:false,offscreen:true}});const js=s=>win.webContents.executeJavaScript(s);
  await win.loadFile(path.join(root,'assets/web/index.html'));await wait(150);
  await js(`window.cameraRequests=0;window.stoppedTracks=0;HTMLMediaElement.prototype.play=async()=>{};Object.defineProperty(HTMLMediaElement.prototype,'srcObject',{configurable:true,set(v){this._stream=v},get(){return this._stream}});Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>{window.cameraRequests++;return {getTracks:()=>[{stop(){window.stoppedTracks++}}]}}}});`);
- const open=async()=>{await js(`document.querySelector('#header-add').click()`);await wait(30);await js(`document.querySelectorAll('dialog').forEach(d=>d.getAnimations().forEach(a=>a.finish()));document.querySelector('[data-action=scanQr]').click()`);await wait(80);await js(`document.querySelectorAll('dialog').forEach(d=>d.getAnimations().forEach(a=>a.finish()))`);};
+ const open=async()=>{await js(`document.querySelector('.first-import').click()`);await wait(30);await js(`document.querySelectorAll('dialog').forEach(d=>d.getAnimations().forEach(a=>a.finish()));document.querySelector('[data-action=scanQr]').click()`);await wait(80);await js(`document.querySelectorAll('dialog').forEach(d=>d.getAnimations().forEach(a=>a.finish()))`);};
  const sizes=[];
  for(const [width,height] of [[360,568],[410,890],[740,360]]){
   win.setContentSize(width,height);await wait(80);await open();

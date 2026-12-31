@@ -1,0 +1,205 @@
+.quick-preferences-menu{position:fixed;inset:auto;margin:0;padding:9px;width:160px;border:1px solid var(--line);border-radius:16px;background:var(--panel);backdrop-filter:blur(26px);color:var(--text);box-shadow:0 10px 35px #34678d24;transform-origin:bottom left;overflow:visible}
+.quick-preferences-menu::backdrop{background:transparent}
+.quick-menu-title{font-size:10px;color:var(--muted);padding:3px 8px 8px;letter-spacing:.5px}
+.quick-menu-option{width:100%;display:flex;align-items:center;gap:9px;font-size:12px;min-height:36px;padding:8px;border:0;border-radius:10px;background:transparent;text-align:left;color:var(--text);box-shadow:none}
+.quick-menu-option:hover,.quick-menu-option:focus-visible,.quick-menu-option.selected{background:var(--soft);box-shadow:none}
+.quick-option-icon{width:17px;height:17px;flex-shrink:0;color:var(--blue)}
+.quick-option-check{margin-left:auto;width:14px;height:14px;color:var(--blue);opacity:0}
+.quick-menu-option.selected .quick-option-check{opacity:1}
+.home-node-picker{max-height:55vh;overflow-y:auto;margin-top:12px}.home-picker-group{margin:8px 0;border:1px solid var(--line);border-radius:12px;padding:6px 10px}.home-picker-group summary{cursor:pointer;padding:8px;font-weight:600;font-size:12px}.home-picker-group summary>span{float:right;color:var(--muted)}.home-picker-row{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px 4px}.home-picker-row[hidden]{display:none}.home-picker-row>button:first-child{display:flex;align-items:center;gap:8px;flex:1;min-width:0;text-align:left;border:0;background:transparent}.home-picker-row>button:first-child span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.home-picker-row.selected{background:var(--soft);border-radius:9px}.home-picker-row b{color:var(--blue)}.home-picker-result{font-size:10px;flex-shrink:0}.home-picker-result .nt-results>span:nth-child(2){display:none}
+
+/* Stable sidebar targets in both themes, with status below the shortcuts. */
+.sidebar .sidebar-preferences{display:flex;align-items:center;gap:8px;padding:0 5px;height:36px;margin:12px 0 2px}
+.sidebar-bottom .sidebar-preferences .preference-icon{
+  display:grid;place-items:center;width:32px;height:32px;min-width:32px;padding:0;
+  border-radius:9px;border:1px solid var(--line);background:color-mix(in srgb,var(--soft) 35%,transparent);
+  color:var(--muted);box-shadow:none;transition:background .17s,color .17s
+}
+.sidebar-preferences .preference-icon:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--soft);color:var(--text)}
+.sidebar-preferences .preference-icon svg{
+  grid-area:1/1;display:block;width:18px;height:18px;pointer-events:none;fill:none;stroke:currentColor;
+  stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .3s,opacity .2s
+}
+:root[data-theme=light] .theme-toggle-moon,:root[data-theme=dark] .theme-toggle-sun{opacity:0;transform:rotate(-60deg) scale(.6)}
+.sidebar .sidebar-bottom .core-status{padding:9px 5px 4px;font-size:11px;flex-wrap:wrap;row-gap:3px}
+.sidebar-bottom .core-status small{letter-spacing:0}
+.glass-hero .exit-location span{color:var(--text)}
+
+/* Let the path set the row height. The log viewport never expands the row. */
+.session-panels.grid.two{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+.session-panels.grid>.card{min-width:0;min-height:0;padding:19px 20px;margin-bottom:12px}
+.session-panels h2{line-height:22px;margin:0}
+.session-panels .route-line{margin-top:16px;gap:clamp(4px, .8vw, 12px)}
+.session-panels .route-point{min-width:0;padding:15px 6px;overflow-wrap:anywhere}
+.session-panels .card-title{margin-bottom:16px;min-height:22px;flex-wrap:wrap}
+.session-panels>.card:last-child{display:flex;flex-direction:column}
+.session-panels .logs{
+  flex:1 1 0;height:0;min-height:0;max-height:none;overflow:auto;
+  overscroll-behavior:contain;scrollbar-gutter:stable;padding-right:6px
+}
+.session-panels .log-row{padding:0;min-height:22px;line-height:21px;align-items:baseline;overflow-wrap:anywhere}
+.session-panels .logs::-webkit-scrollbar{width:5px}
+.session-panels .logs p{margin:0}
+.session-panels .logs:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.home-picker-group[hidden],.home-picker-row[hidden]{display:none}
+@media(max-width:850px){
+ .session-panels.grid.two{grid-template-columns:1fr}
+ .session-panels .logs{flex-basis:88px}
+}
+
+/* Defer removal from the top layer on close. Native modal focus and Escape stay intact. */
+@media(prefers-reduced-motion:no-preference){
+  dialog{
+    opacity:0;transform:translate(var(--from-x,0px),var(--from-y,12px)) scale(.884);
+    transition:opacity 185ms ease,transform 225ms cubic-bezier(.45,0,.55,1),
+               overlay 225ms allow-discrete,display 225ms allow-discrete;
+  }
+  dialog[open]{
+    opacity:1;transform:none;
+    transition:opacity 165ms ease-out,transform 345ms cubic-bezier(.18,.84,.27,1.045),
+               overlay 345ms allow-discrete,display 345ms allow-discrete;
+  }
+  dialog::backdrop{
+    opacity:0;transition:opacity 215ms ease,display 225ms allow-discrete,overlay 225ms allow-discrete
+  }
+  dialog[open]::backdrop{opacity:1}
+  dialog:not([open]),dialog:not([open])::backdrop{pointer-events:none}
+  .quick-preferences-menu,.node-order-popover[popover]{
+    opacity:0;translate:0 6px;scale:.94;transform-origin:bottom left;
+    transition:opacity .14s,translate .16s,scale .16s,display .16s allow-discrete,overlay .16s allow-discrete
+  }
+  .node-order-popover[popover]{transform-origin:top center}
+  :is(.quick-preferences-menu,.node-order-popover):popover-open{
+    opacity:1;translate:0;scale:1;transition-duration:.16s,.22s,.22s,.22s,.22s;
+    transition-timing-function:cubic-bezier(.18,.82,.24,1)
+  }
+  .home-picker-group{interpolate-size:allow-keywords}
+  .home-picker-group::details-content{block-size:0;opacity:0;overflow:clip;transition:block-size .25s ease,opacity .18s,content-visibility .25s allow-discrete}
+  .home-picker-group[open]::details-content{block-size:auto;opacity:1}
+  @starting-style{
+    dialog[open]{opacity:0;transform:translate(var(--from-x,0px),var(--from-y,12px)) scale(.884)}
+    dialog[open]::backdrop{opacity:0}
+    :is(.quick-preferences-menu,.node-order-popover):popover-open{opacity:0;translate:0 6px;scale:.94}
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .sidebar-preferences .preference-icon,.sidebar-preferences .preference-icon svg{transition:none}
+}
+
+/* Leave room for the Latin wordmark on compact Mac windows. */
+:root:lang(en) .sidebar .brand{font-size:21px;letter-spacing:.2px}
+@media(max-width:1100px){
+  :root:lang(en) .sidebar .brand{font-size:18px;gap:9px;padding-inline:6px}
+  :root:lang(en) .sidebar .brand small{letter-spacing:.5px}
+  :root:lang(en) .sidebar .core-status{column-gap:4px;font-size:10px;padding-inline:2px}
+}
+
+/* Keep the default 930 x 638 window usable without reducing text or hit-area scale. */
+@media (max-width: 999px) {
+  main header { gap:10px; margin-bottom:16px }
+  main header > div:first-child { min-width:0 }
+  .header-actions { flex-shrink:0; gap:6px }
+  .header-actions button { white-space:nowrap }
+  main #status-bar { gap:10px; padding:10px 12px; min-height:56px; margin-bottom:13px }
+  #status-bar .status-field { padding-left:9px; font-size:11px }
+  #status-bar .status-field span { margin-right:6px }
+  #status-bar .status-field strong { max-width:min(110px,100%) }
+  #status-bar .status-field:nth-child(2) { flex:1 1 auto; max-width:180px }
+  #status-bar .status-field:nth-child(n+3), #status-bar .status-label { flex-shrink:0 }
+  #status-bar .exit-location { flex-shrink:0; min-width:0; max-width:135px; font-size:11px; gap:5px }
+  #status-bar .exit-location span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  #status-bar > button { flex-shrink:0; padding-inline:10px; font-size:12px }
+  .session-panels.grid>.card { padding:15px }
+  .session-panels .route-point { padding:12px 4px }
+  .session-panels .logs { padding-right:2px }
+  .session-panels .log-row { min-height:20px; line-height:19px; gap:9px }
+  .session-panels .route-line { margin-top:12px }
+  .session-panels .card-title { margin-bottom:12px }
+  .sidebar { overflow-y:auto; scrollbar-width:thin }
+}
+@media(max-width:890px) {
+  #status-bar .status-field { display:flex; flex-direction:column; align-items:flex-start; gap:2px }
+  #status-bar .status-field span { margin:0; white-space:nowrap }
+  #status-bar .status-field strong { min-width:0; max-width:100% }
+  #status-bar .status-field:nth-child(2) span { max-width:100%; overflow:hidden; text-overflow:ellipsis }
+  #status-bar .status-label { font-size:11px; gap:4px; padding-inline:6px }
+}
+@media(max-width:999px){
+  :root:lang(en) #status-bar .status-field { display:flex; flex-direction:column; gap:2px }
+  :root:lang(en) #status-bar .status-field span { margin:0 }
+}
+@media(max-height:600px){
+  .sidebar .nav-label { margin:14px 7px 8px }
+  .sidebar #nav { gap:4px }
+  .sidebar #nav button { padding-block:10px }
+  .sidebar .sidebar-art { display:none }
+  .sidebar .sidebar-bottom { margin-top:auto }
+  .sidebar .sidebar-preferences { margin-top:5px }
+  dialog#modal { max-height:92vh; padding:18px 21px }
+}
+
+@media(max-width:999px){
+  body .sidebar { width:169px; padding:24px 10px 13px }
+  body main { width:calc(100% - 169px); margin-left:169px; padding:20px 16px 12px }
+  body .brand { padding:0 7px; gap:9px; font-size:20px }
+  body .brand img { width:34px; height:34px }
+  body .brand small { font-size:9px; letter-spacing:.4px }
+  body .nav-label { margin:25px 8px 10px }
+  body main h1 { font-size:23px }
+  .sidebar nav button { gap:9px; padding-inline:11px }
+  .sidebar .sidebar-bottom .core-status { column-gap:4px; font-size:10px; padding-inline:2px }
+  .sidebar .core-status small { font-size:9px }
+  body .mode-bar { padding:11px 13px; margin-bottom:13px; gap:9px }
+  .grid.nt-overview { gap:10px }
+  .nt-overview .card { min-width:0; padding:14px 12px; margin-bottom:14px }
+  .nt-overview .metric { font-size:21px; margin:9px 0 4px; letter-spacing:-.6px; white-space:nowrap }
+  .nt-overview .metric small { margin-left:2px; font-size:11px }
+  .nt-overview .sparkline { height:32px }
+  .nt-overview p { font-size:10px; margin-block:6px 0 }
+  .nt-overview .node-delay .measure { top:42px; bottom:auto; right:6px; transform:none }
+}
+@media(max-width:890px){
+  .nt-overview .metric { font-size:18px }
+  .nt-overview .card { padding:12px 9px }
+}
+
+/* Compact page headers, routing and preferences. */
+main header,.glass-desktop main header{margin-bottom:16px}
+main header h1{display:flex;align-items:center;gap:10px;margin-bottom:0}
+main header .page-count{display:inline-flex;align-items:center;justify-content:center;padding:0 8px;min-width:24px;line-height:23px;border-radius:8px;font-size:12px;letter-spacing:0;background:var(--soft);color:var(--blue)}
+main .eyebrow{margin-bottom:6px}
+main .mode-bar .tun{margin-left:auto}
+main .header-actions #route-add{display:flex;align-items:center;justify-content:center;width:36px;height:36px;padding:0;border-radius:11px}
+main .header-actions #route-add svg{width:17px;height:17px;stroke:#fff;stroke-width:2;fill:none;stroke-linecap:round}
+:root[data-theme=dark] main .route-tabs button[aria-pressed=true]{color:#102c46}
+main .route-body .card{padding:14px 18px}
+main .route-body th:last-child{text-align:right;padding-right:32px}
+main .route-body td{padding-block:14px}
+main .route-body .site-host{font-size:13px;font-weight:550}
+main .route-body .route-tip{display:flex;align-items:center;gap:8px;color:var(--muted);margin:2px 0 13px;font-size:11px}
+main .mini-info{flex:none;width:14px;height:14px;opacity:.9;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round}
+main .route-body .route-mode{display:inline-flex;align-items:center;border-radius:7px;font-weight:550;padding:5px 9px;font-size:11px}
+.route-mode.is-direct,.route-mode.is-proxy{background:#4cd7b61a;color:#086357}
+.route-mode.is-reject{background:#f776831c;color:#ae2038}
+:root[data-theme=dark] .route-mode:is(.is-direct,.is-proxy){color:#6ddcc4}
+:root[data-theme=dark] .route-mode.is-reject{color:#ff9baa}
+main .site-actions{padding-right:8px}
+main .pref-group.card{padding:11px 18px 5px;margin:0 0 10px}
+main .pref-group h2{margin:0 0 4px;font-size:15px;line-height:23px}
+main .pref-group .setting-row{min-height:40px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0;margin:0;border:0}
+main .pref-group .setting-row + .setting-row{border-top:1px solid var(--line)}
+main .pref-group .setting-row h3{font-size:13px;font-weight:520;display:flex;align-items:center;gap:3px;margin:0}
+main .pref-group input,main .pref-group button:not(.switch,.pref-help){height:31px;min-height:0;padding:0 11px;font-size:12px}
+main .pref-group .local-port-controls{display:flex;align-items:center;gap:9px}
+main .pref-group .setting-row input{width:90px}
+main .pref-group .auth{font-size:11px;color:var(--muted);text-align:right}
+main .pref-group .switch{flex-shrink:0}
+main .pref-about.card{display:flex;align-items:center;gap:10px;justify-content:space-between;margin:0 0 8px;padding:12px 17px}
+main .pref-group .pref-help,main .pref-about [data-action=about]{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:0;background:none;border:0;padding:0;box-shadow:none;color:var(--text)}
+main .pref-group .pref-help{width:24px;height:24px;color:var(--muted)}
+main .pref-group .pref-help:is(:hover,:focus-visible),main .pref-about [data-action=about]:is(:hover,:focus-visible){color:var(--blue)}
+main .pref-about img{display:block;width:28px;height:28px}
+main .pref-about b{font-size:13px}
+main .pref-about small{color:var(--muted);font-size:11px}
+main .pref-about .arrow{width:16px;fill:none;stroke:currentColor;stroke-width:1.8;color:var(--muted)}
+main footer{padding-top:3px}

@@ -22,7 +22,7 @@
    else if(a==='gtQr'){const data=await host.call('groupShareData',payload),image=ZyxShareQr.image(data.text);host.modal('分享二维码',`<p class="share-node-name">${esc(data.name)}</p><div class="node-qr-image"><img src="${image}" alt="分享二维码"></div><p class="note">另一台手机使用扫码导入。</p><div class="modal-actions">${button('gtCopy','复制到剪贴板')}${button('gtOptions','返回')}</div>`);}
    else if(a==='gtOptions')options(await host.call('groupShareData',payload));
    else if(a==='gtDelete')deletion(el.dataset.id);
-   else if(a==='gtKeep'||a==='gtRemove'){await host.call('deleteManagedGroup',{id:groupId,withNodes:a==='gtRemove'});await host.refresh();host.modal('管理分组',ZyxGroups.manage(host.state()));host.notice('分组已删除');}
+   else if(a==='gtKeep'||a==='gtRemove'){await host.call('deleteManagedGroup',{id:groupId,withNodes:a==='gtRemove'});await host.refresh();host.modal('全部分组',ZyxGroups.manage(host.state()));host.notice('分组已删除');}
   }catch(err){host.notice(err.message);}finally{el.disabled=false;}},true);
  }};
 })();

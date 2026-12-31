@@ -2,6 +2,7 @@ const {transportNode}=require('./node-bridge.cjs');
 const platform=require('./platform.cjs');
 const macProxy=require('./macos-proxy.cjs');
 const {probeTargets}=require('./delay-probe.cjs');
+const {NodeLatency}=require('./node-latency.cjs');
 const fs=require('node:fs/promises');const path=require('node:path');const net=require('node:net');
 const {spawn,execFile}=require('node:child_process');const {promisify}=require('node:util');const exec=promisify(execFile);
 const YAML=require('yaml');const crypto=require('node:crypto');const {buildConfig}=require('./config.cjs');const {canXray}=require('./profiles.cjs');
@@ -9,7 +10,7 @@ const {exitInfo}=require('./exit-info.cjs');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function freePort(){return new Promise((resolve,reject)=>{const s=net.createServer();s.on('error',reject);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p));});});}
 class Runtime {
-  constructor(resourceDir,userDir,onChange){this.resourceDir=resourceDir;this.dir=path.join(userDir,'runtime');this.backup=path.join(userDir,'proxy-backup.json');this.childrenFile=path.join(userDir,'children-'+process.pid+'.json');this.onChange=onChange;this.children=[];this.logs=[];this.status='stopped';this.overrides={};this.mapping={};this.lastError='';this.transfer={up:0,down:0,uploadTotal:0,downloadTotal:0};this.busy=false;this.exitGeneration=0;this.exitInfo=null;}
+  constructor(resourceDir,userDir,onChange,measureDelay){this.nodeLatency=new NodeLatency(onChange,measureDelay);this.resourceDir=resourceDir;this.dir=path.join(userDir,'runtime');this.backup=path.join(userDir,'proxy-backup.json');this.childrenFile=path.join(userDir,'children-'+process.pid+'.json');this.onChange=onChange;this.children=[];this.logs=[];this.status='stopped';this.overrides={};this.mapping={};this.lastError='';this.transfer={up:0,down:0,uploadTotal:0,downloadTotal:0};this.busy=false;this.exitGeneration=0;this.exitInfo=null;}
   log(message){this.logs.push({time:Date.now(),message});this.logs=this.logs.slice(-150);this.onChange?.();}
   proxyScript(){return path.join(__dirname.replace('app.asar','app.asar.unpacked'),'windows-proxy.ps1');}
   async ps(action,extra=[]){return exec('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',this.proxyScript(),'-Action',action,...extra],{windowsHide:true,timeout:15000,encoding:'utf8'});}
@@ -78,6 +79,18 @@ class Runtime {
     for(let i=0;i<40;i++){try{await this.api('/version');return;}catch{}if(this.children.some(c=>c.exitCode!==null))throw Error('内核启动失败，请检查节点配置或端口占用');await sleep(150);}
     throw Error('内核启动超时');
   }
+  refreshLatency(){
+    if(this.status!=='connected'||!this.nodeLatency.measure||!this.ports?.geo)return;
+    // Latency errors are display-only. The regular health loop remains independent.
+    this.nodeLatency.refresh(this.state.selected,this.ports.geo,true)?.catch(()=>{});
+  }
+  testLatency(id,isolated){
+    if(this.busy)throw Error('连接正在切换，请稍候');
+    if(this.status==='connected'&&this.state.selected===id){
+      return this.nodeLatency.refresh(id,this.ports.geo);
+    }
+    return this.nodeLatency.run(id,isolated,false);
+  }
   async probe(id){
     if(!this.mapping[id]?.tag)throw Error('节点未加载');
     return (await probeTargets(this,id,['https://www.gstatic.com/generate_204','https://cp.cloudflare.com/generate_204'])).delay;
@@ -102,6 +115,8 @@ class Runtime {
     const id=state.selected, target=this.mapping[id]?.tag, previous=this.mapping[this.state.selected]?.tag;
     if(!target||!previous)throw Error('节点未加载，请重新连接');
     if(target===previous)return;
+    this.nodeLatency.forget(this.state.selected);
+    this.nodeLatency.forget(id);
     const select=async name=>{
       await this.api('/proxies/PROXY','PUT',{name});
       if((await this.api('/proxies/PROXY')).now!==name)throw Error('内核未切换到指定节点');
@@ -112,6 +127,7 @@ class Runtime {
       catch(error){
         try{await select(previous);}
         catch{this.lastError='切换失败，无法确认当前节点，请检查连接';throw Error(this.lastError);}
+        this.refreshLatency();
         throw error;
       }
       // Keep the loaded node order and bridge ports. Only the live selector changes.
@@ -119,6 +135,7 @@ class Runtime {
       this.delay=null;this.failures=0;this.lastError='';
       this.log('已切换节点 · '+session.nodes.find(n=>n.id===id).name);
       void this.refreshExitInfo();
+      this.refreshLatency();
       void this.probe(id).then(delay=>{
         if(this.state===session&&this.status==='connected'){this.delay=delay;this.onChange?.();}
       }).catch(()=>{
@@ -128,7 +145,7 @@ class Runtime {
   }
   async checkLocalPort(port){await new Promise((resolve,reject)=>{const s=net.createServer();s.once('error',()=>reject(Error('本地代理端口 '+port+' 已被占用或无法使用')));s.listen(port,'127.0.0.1',()=>s.close(resolve));});}
   async start(state){
-    if(this.busy)throw Error('正在处理连接，请稍候');this.busy=true;this.restartTimes=[];this.lastError='';this.status='starting';this.onChange?.();this.state=structuredClone(state);this.overrides={};
+    if(this.busy)throw Error('正在处理连接，请稍候');this.busy=true;this.restartTimes=[];this.lastError='';this.status='starting';this.nodeLatency.clear();this.onChange?.();this.state=structuredClone(state);this.overrides={};
     try{
       if(platform.isMac&&state.settings.tun)throw Error('macOS 测试版暂不支持 TUN，请使用系统代理');
       if(state.settings.tun){const result=await exec('powershell.exe',['-NoProfile','-Command','[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)'],{windowsHide:true,timeout:10000});if(result.stdout.trim()!=='True')throw Error('TUN 需要管理员权限，请以管理员身份重启自由行。');}
@@ -141,7 +158,8 @@ class Runtime {
       if(state.settings.systemProxy&&platform.isMac){await macProxy.enable(this.backup,this.ports.mixed);}
       else if(state.settings.systemProxy){const previous=(await this.ps('read')).stdout.trim();JSON.parse(previous);await fs.writeFile(this.backup,previous,{mode:0o600});await this.ps('set',['-Port',String(this.ports.mixed)]);}
       this.status='connected';this.failures=0;this.connectedAt=Date.now();this.log('连接测试通过 · '+this.mapping[state.selected].engine);
-      this.timer=setInterval(()=>void this.poll(),2000);this.health=setInterval(()=>void this.checkHealth(),60000);void this.refreshExitInfo();
+      this.timer=setInterval(()=>void this.poll(),2000);this.health=setInterval(()=>{void this.checkHealth();if(!this.busy)this.refreshLatency();},60000);
+      this.refreshLatency();void this.refreshExitInfo();
     }catch(e){this.lastError=this.cleanError(e);await this.cleanup();this.status='stopped';throw Error(this.lastError);}finally{this.busy=false;this.onChange?.();}
   }
   cleanError(e){if(e.message?.includes('Command failed'))return '内核配置校验失败。请检查节点协议和参数；当前连接未启用。';return String(e.message||e).replace(/(?:vless|vmess|trojan|ss):\/\/\S+/g,'[节点]').slice(0,250);}
@@ -152,6 +170,7 @@ class Runtime {
   async restartCore(){
     if(this.busy||this.status!=='connected')return;
     this.busy=true;
+    this.nodeLatency.forget(this.state.selected);
     this.restartTimes=(this.restartTimes||[]).filter(t=>Date.now()-t<60000);
     try{
       while(this.restartTimes.length<3){
@@ -163,6 +182,7 @@ class Runtime {
           if(this.children.some(c=>c.exitCode!=null||c.signalCode!=null))throw Error('内核已停止');
           this.failures=0;this.lastPoll=0;
           this.log('内核已重新启动，保留原代理设置');
+          this.refreshLatency();
           void this.refreshExitInfo();
           return;
         }catch{await sleep(500*this.restartTimes.length);}
@@ -189,8 +209,8 @@ class Runtime {
       if(this.failures===1||this.failures%5===0)this.log('测试地址暂未响应，保留当前连接并继续复查');
     }finally{this.healthChecking=false;this.onChange?.();}
   }
-  async cleanup(){this.exitGeneration++;this.exitInfo=null;clearInterval(this.timer);clearInterval(this.health);await this.recover();await this.killCores();this.transfer={up:0,down:0,uploadTotal:0,downloadTotal:0};this.lastPoll=0;this.retried=false;for(const f of ['mihomo.yaml','xray.json','sing-box.json'])await fs.rm(path.join(this.dir,f),{force:true});}
+  async cleanup(){this.nodeLatency.clear();this.delay=null;this.exitGeneration++;this.exitInfo=null;clearInterval(this.timer);clearInterval(this.health);await this.recover();await this.killCores();this.transfer={up:0,down:0,uploadTotal:0,downloadTotal:0};this.lastPoll=0;this.retried=false;for(const f of ['mihomo.yaml','xray.json','sing-box.json'])await fs.rm(path.join(this.dir,f),{force:true});}
   async stop(){if(this.busy)throw Error('正在处理连接，请稍候');this.busy=true;try{await this.cleanup();this.status='stopped';this.log('已断开连接');}finally{this.busy=false;this.onChange?.();}}
-  snapshot(){return {exitInfo:this.exitInfo,status:this.status,busy:this.busy,lastError:this.lastError,delay:this.delay,connectedAt:this.connectedAt,mapping:this.mapping,ports:this.status==='connected'?{mixed:this.ports.mixed}:null,transfer:this.transfer,logs:this.logs};}
+  snapshot(){return {exitInfo:this.exitInfo,status:this.status,busy:this.busy,lastError:this.lastError,...this.nodeLatency.snapshot(this.status==='connected'?this.state.selected:null),connectedAt:this.connectedAt,mapping:this.mapping,ports:this.status==='connected'?{mixed:this.ports.mixed}:null,transfer:this.transfer,logs:this.logs};}
 }
 module.exports={Runtime,freePort};

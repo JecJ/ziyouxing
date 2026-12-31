@@ -1,6 +1,46 @@
 'use strict';
-let config,animation;const image=document.querySelector('#snapshot');
-window.prepareTaskbarTransition=async data=>{if(animation)animation.cancel();config=data;image.src=data.image;image.style.width=data.from.width+'px';image.style.height=data.from.height+'px';image.style.transform='translate('+data.from.x+'px,'+data.from.y+'px)';image.style.opacity='1';await image.decode();};
-window.taskbarFrameReady=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-window.playTaskbarTransition=async()=>{const {from,to,duration}=config,first='translate('+from.x+'px,'+from.y+'px) scale(1,1)',last='translate('+to.x+'px,'+to.y+'px) scale('+(to.width/from.width)+','+(to.height/from.height)+')';animation=image.animate([{transform:first,opacity:1,offset:0},{opacity:.9,offset:.8},{transform:last,opacity:0,offset:1}],{duration,easing:'cubic-bezier(.4,0,.7,1)',fill:'forwards'});await animation.finished.catch(()=>{});image.removeAttribute('src');};
-window.cancelTaskbarTransition=()=>{if(animation)animation.cancel();image.removeAttribute('src');};
+const image = document.querySelector('#snapshot');
+let animation, config;
+
+window.cancelTaskbarTransition = () => {
+  animation?.cancel();
+  animation = config = null;
+  image.removeAttribute('src');
+};
+window.prepareTaskbarTransition = async data => {
+  window.cancelTaskbarTransition();
+  config = data;
+  const {from} = data;
+  image.src = data.image;
+  image.style.width = from.width + 'px';
+  image.style.height = from.height + 'px';
+  image.style.transform = 'translate(' + from.x + 'px,' + from.y + 'px)';
+  image.style.opacity = '1';
+  await image.decode();
+};
+window.taskbarFrameReady = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+
+const smooth = t => t * t * (3 - 2 * t);
+function frameAt({from, to, bounds}, t) {
+  const k = smooth(t ** 1.21);
+  const scale = 1 - k * (1 - Math.min(to.width / from.width, to.height / from.height));
+  const dx = to.x + to.width / 2 - from.x - from.width / 2;
+  const dy = to.y + to.height / 2 - from.y - from.height / 2;
+  const x = from.x + dx * k + from.width * (.5 * (1 - scale) + .054 * Math.sin(k * Math.PI));
+  const y = from.y + dy * k * (.72 + .28 * k) + from.height * .5 * (1 - scale);
+  const left = Math.max(0, Math.min(bounds.width - from.width * scale, x));
+  const top = Math.max(0, Math.min(bounds.height - from.height * scale, y));
+  return {
+    transform: 'translate3d(' + left + 'px,' + top + 'px,0) scale(' + scale + ')',
+    opacity: 1 - smooth(Math.min(1, Math.max(0, (k - .76) / .23))),
+    offset: t
+  };
+}
+
+window.playTaskbarTransition = async () => {
+  if (!config) return;
+  const frames = Array.from({length:49}, (_, i) => frameAt(config, i / 48));
+  const run = animation = image.animate(frames, {duration:config.duration, fill:'forwards'});
+  await run.finished.catch(() => {});
+  if (animation === run) window.cancelTaskbarTransition();
+};

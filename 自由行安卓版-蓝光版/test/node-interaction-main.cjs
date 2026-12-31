@@ -1,6 +1,6 @@
 const {app,BrowserWindow,ipcMain}=require('electron');const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'..'),calls=[];let win;
-const state={nodes:['a','b','c'].map((id,i)=>({id,name:['香港节点','日本节点','新加坡节点'][i],source:'界面测试',type:'vless',preference:'auto',mihomo:true,xray:true})),selected:'a',apps:[],rules:[],subscriptions:[],settings:{mode:'smart',theme:'light'},dark:false,version:'0.1.1 Android',runtime:{status:'stopped',engine:'',error:'',delay:0,up:0,down:0,upload:0,download:0,logs:[]}};
+const state={nodes:['a','b','c'].map((id,i)=>({id,name:['香港节点','日本节点','新加坡节点'][i],source:'界面测试',type:'vless',preference:'auto',mihomo:true,xray:true})),selected:'a',apps:[],rules:[],subscriptions:[],settings:{mode:'smart',theme:'light'},dark:false,version:'0.1.20',runtime:{status:'stopped',engine:'',error:'',delay:0,up:0,down:0,upload:0,download:0,logs:[]}};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 app.setPath('userData',path.join(root,'out/node-interaction-profile'));
 app.whenReady().then(async()=>{
@@ -11,11 +11,11 @@ app.whenReady().then(async()=>{
  assert.equal(await js(`document.querySelectorAll('[data-action="select"]').length`),0);
  assert.equal(await js(`[...document.querySelectorAll('.node-delete')].every(b=>b.hidden)`),true);
  assert.equal(await js(`document.querySelectorAll('.node-selectable [data-change="node-group"]').length`),0);
- const geometry=()=>js(`Array.from(document.querySelectorAll('.node-selectable,.node-content,.node-content .name,.node-content select'),e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]})`);
+ const geometry=()=>js(`Array.from(document.querySelectorAll('.node-selectable,.node-content,.node-content .name,.node-content .node-more'),e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height]})`);
 
  await js(`document.querySelector('[data-node-id="b"] .name').click()`);await wait(100);assert.equal(state.selected,'b');assert.equal(count(),1);
  await js(`document.querySelector('[data-node-id="b"] .name').click()`);await wait(50);assert.equal(count(),1);
- await js(`document.querySelector('[data-node-id="a"] select').click()`);await wait(50);assert.equal(count(),1);
+ await js(`document.querySelector('[data-node-id="a"] .node-more').click(); document.querySelector('#modal select[data-change=preference]').click();document.querySelector('#close').click()`);await wait(50);assert.equal(count(),1);
  await js(`document.querySelector('[data-node-id="a"]').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerId:1,isPrimary:true,clientX:90,clientY:100}))`);await wait(550);
  await js(`{const c=document.querySelector('[data-node-id="a"]');c.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerId:1,clientX:90,clientY:100}));c.click();}`);
  assert.equal(await js(`!!document.querySelector('.node-context-options [data-action="shareNode"]')&&!!document.querySelector('.node-context-options [data-action="deleteNode"]')`),true);assert.equal(count(),1);

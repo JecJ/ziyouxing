@@ -33,3 +33,21 @@ test('unknown/area-only taskbar locations never animate towards the taskbar cent
 test('MSAA icon is accepted and each click refreshes a moved taskbar icon',async()=>{
  let x=800;const f=fixture({targetSource:'taskbar-button-msaa',targetX:()=>x});await f.motion.minimize();f.restore();x=1200;await f.motion.minimize();const prepares=f.overlay.calls.filter(s=>s.startsWith('window.prepareTaskbarTransition(')).map(s=>JSON.parse(s.slice('window.prepareTaskbarTransition('.length,-1)));assert.equal(prepares.length,2);assert.equal(prepares[0].targetRect.x,400);assert.equal(prepares[1].targetRect.x,600);f.win.emit('closed');
 });
+
+test('missing taskbar target plays a local transition without inventing a landing point',async()=>{
+ const f=fixture({targetSource:'taskbar-area'});
+ const scripts=[];
+ f.win.webContents.executeJavaScript=async s=>{scripts.push(s);};
+ await f.motion.minimize();
+ assert.deepEqual(scripts,['window.zyxWindowExit?.()']);
+ assert.equal(f.minimized,true);
+ assert.equal(f.overlay,undefined);
+ f.win.emit('closed');
+});
+test('unresponsive taskbar lookup cannot hold up minimization indefinitely',async()=>{
+ const f=fixture();
+ const slow=attachTaskbarMotion(f.win,{queryTaskbar:()=>new Promise(()=>{})});
+ await slow.minimize();
+ assert.equal(f.minimized,true);
+ f.win.emit('closed');
+});

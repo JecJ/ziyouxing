@@ -3,12 +3,13 @@ const {normalizeLanding}=require('./landing-proxy.cjs');
 const {bridgeable,validateBridge,checkBridgeReferences}=require('./node-bridge.cjs');
 const {NodeTester}=require('./node-tester.cjs');let nodeTester;
 const {nodeEditData,editedNode}=require('./node-editor.cjs');
-const {app,BrowserWindow,ipcMain,nativeTheme,dialog,safeStorage,Tray,Menu,nativeImage,powerMonitor}=require('electron');
+const {app,BrowserWindow,ipcMain,nativeTheme,dialog,safeStorage,Tray,Menu,nativeImage,powerMonitor,clipboard}=require('electron');
 const fs=require('node:fs/promises');const path=require('node:path');const {randomUUID}=require('node:crypto');const {spawn,execFile}=require('node:child_process');const {promisify}=require('node:util');
 const {suggestedName}=require('./subscription-name.cjs');
 const {parseProfile,canXray}=require('./profiles.cjs');const {Runtime}=require('./runtime.cjs');
 const {trayStatus,trayMenu}=require('./tray.cjs');
-const {groupList,effectiveGroup,validGroup,saveGroup,deleteGroup,setExpansion}=require('./groups.cjs');
+const {shareData}=require('./profile-share.cjs');
+const {groupList,effectiveGroup,validGroup,saveGroup,deleteGroup,setExpansion,moveNodesGroup,reorderNode,reorderGroup,preserveNodeOrder}=require('./groups.cjs');
 const {translate}=require('../ui/i18n.js');
 const {rememberConnection,shouldResume,shouldShow}=require('./startup-state.cjs');
 let trayKey='';
@@ -48,11 +49,17 @@ async function applyRoutingRules(rules,apps=state.apps){
   try{await save();}catch(error){state.rules=previous;state.apps=previousApps;throw error;}
   finally{if(reconnect)await runtime.start(state);}
 }
-async function disconnectBeforeEdit(){if(runtime.busy)throw Error('连接正在切换，请稍候');if(runtime.status==='connected')await runtime.stop();}
+async function disconnectBeforeEdit(){if(runtime.busy)throw Error('连接正在切换，请稍候');if(runtime.status==='connected')await runtime.stop();else runtime.nodeLatency.clear();}
 function applyTheme(){nativeTheme.themeSource=state.settings.theme;win?.setBackgroundColor(nativeTheme.shouldUseDarkColors?'#10131b':'#f6f8fc');}
 const {subscriptionText}=require('./subscription-fetch.cjs');
 
 const actions={
+  shareData(p){return shareData(state,p);},
+  copyShare(p){const data=shareData(state,p);clipboard.writeText(data.text);return {copied:true};},
+  async reorderGroup(p){const result=reorderGroup(state,p);if(result.moved)await save();return result;},
+  async reorderNode(p){const result=reorderNode(state,p);if(result.moved)await save();return result;},
+  previewImport(p){const parsed=parseProfile(String(p.text||''),'扫码导入');return {count:parsed.nodes.length,name:parsed.nodes.length===1?parsed.nodes[0].name:'',names:parsed.nodes.map(n=>n.name)};},
+  async moveNodesGroup(p){const result=moveNodesGroup(state,p);await save();return result;},
   state:()=>publicState(),
   async connect(){await runtime.start(state);state.resumeConnection=true;await save();return publicState();},
   async disconnect(){await runtime.stop();state.resumeConnection=false;await save();return publicState();},
@@ -83,12 +90,14 @@ const actions={
     const removed=new Set(old.filter(o=>!parsed.nodes.some(n=>n.id===o.id)).map(o=>o.id));
     checkBridgeReferences(state.nodes,removed);
     if(state.apps.some(a=>removed.has(a.nodeId)))throw Error('更新会移除应用指定的节点，请先修改应用规则。');
-    state.nodes=state.nodes.filter(n=>n.subscriptionId!==s.id).concat(parsed.nodes);if(selection)state.selected=parsed.nodes.find(n=>n.id===selection)?.id||parsed.nodes[0].id;s.name=name;s.updatedAt=Date.now();await save();return {count:parsed.nodes.length,warnings:parsed.warnings};},
+    state.nodes=preserveNodeOrder(state.nodes,state.nodes.filter(n=>n.subscriptionId!==s.id).concat(parsed.nodes));if(selection)state.selected=parsed.nodes.find(n=>n.id===selection)?.id||parsed.nodes[0].id;s.name=name;s.updatedAt=Date.now();await save();return {count:parsed.nodes.length,warnings:parsed.warnings};},
   async deleteSubscription(p){const ids=state.nodes.filter(n=>n.subscriptionId===p.id).map(n=>n.id);checkBridgeReferences(state.nodes,ids);if(state.apps.some(a=>ids.includes(a.nodeId)))throw Error('请先解除应用对该订阅节点的指定');await disconnectBeforeEdit();state.nodes=state.nodes.filter(n=>n.subscriptionId!==p.id);state.subscriptions=state.subscriptions.filter(s=>s.id!==p.id);if(ids.includes(state.selected))state.selected=state.nodes[0]?.id||null;await save();},
   async selectNode(p){if(!state.nodes.some(n=>n.id===p.id))throw Error('节点不存在');if(state.selected===p.id)return;if(runtime.busy)throw Error('连接正在切换，请稍候');if(runtime.status==='connected')await runtime.switchNode({...state,selected:p.id});state.selected=p.id;await save();},
   async nodePreference(p){const n=state.nodes.find(n=>n.id===p.id);if(!n||!['auto','mihomo','xray','singbox'].includes(p.preference))throw Error('设置无效');if(p.preference==='singbox'&&!require('./singbox.cjs').supports(n))throw Error('此节点不支持 sing-box');if(p.preference==='mihomo'&&!n.mihomo)throw Error('该节点仅支持 Xray');if(p.preference==='xray'&&!canXray(n))throw Error('该节点不能转换到 Xray');await disconnectBeforeEdit();n.preference=p.preference;await save();},
   async deleteNode(p){checkBridgeReferences(state.nodes,[p.id]);if(state.apps.some(a=>a.nodeId===p.id))throw Error('请先解除应用对该节点的指定');await disconnectBeforeEdit();state.nodes=state.nodes.filter(n=>n.id!==p.id);if(state.selected===p.id)state.selected=state.nodes[0]?.id||null;await save();},
-  async testNode(p){nodeTester ||= new NodeTester(runtime.resourceDir);return nodeTester.run(structuredClone(state),p.id,p.kind||'delay');},
+  async testNode(p){if(!state.nodes.some(n=>n.id===p.id))throw Error('节点不存在');
+    const isolated=()=>{nodeTester ||= new NodeTester(runtime.resourceDir);return nodeTester.run(structuredClone(state),p.id,p.kind||'delay');};
+    return !p.kind||p.kind==='delay'?runtime.testLatency(p.id,isolated):isolated();},
   async chooseApp(){if(platform.isMac){const result=await dialog.showOpenDialog(win,{title:'选择应用程序',defaultPath:'/Applications',properties:['openFile','multiSelections'],filters:[{name:'macOS 应用',extensions:['app']}]});return result.canceled?null:Promise.all(result.filePaths.map(file=>platform.applicationInfo(file)));}const r=await dialog.showOpenDialog(win,{title:'选择应用程序',properties:['openFile','multiSelections'],filters:[{name:'Windows 应用',extensions:['exe']}]});if(r.canceled)return null;return r.filePaths.map(file=>({name:path.basename(file,'.exe'),process:path.basename(file),path:file}));},
   async runningApps(){if(platform.isMac)return platform.runningMacApps();const {stdout}=await promisify(execFile)('powershell.exe',['-NoProfile','-NonInteractive','-Command',"[Console]::OutputEncoding=[Text.UTF8Encoding]::new(); Get-Process | Where-Object { $_.Path -and $_.MainWindowHandle -ne 0 } | Select-Object ProcessName,Path -Unique | ConvertTo-Json -Compress"],{windowsHide:true,timeout:10000,encoding:'utf8'});if(!stdout.trim())return [];return [].concat(JSON.parse(stdout)).map(p=>({name:p.ProcessName,path:p.Path,process:path.basename(p.Path)})).filter(p=>!p.process.toLowerCase().includes('ziyouxing'));},
   async saveApp(input){
@@ -161,9 +170,9 @@ else {
     // Electron's stock Mac executable may report development mode inside a packaged app.
     const bundledCores=path.join(process.resourcesPath,'cores');
     const useBundle=app.isPackaged || (platform.isMac && path.resolve(__dirname,'../..')===path.resolve(process.resourcesPath));
-    runtime=new Runtime(useBundle?bundledCores:path.resolve(__dirname,'../resources'),userDir,emit);
+    runtime=new Runtime(useBundle?bundledCores:path.resolve(__dirname,'../resources'),userDir,emit,require('./real-delay.cjs').liveDelay);
     await runtime.recover();
-    win=new BrowserWindow({show:shouldShow(state,smoke),width:1240,height:850,minWidth:1000,minHeight:700,title:'自由行',icon:path.resolve(__dirname,'../assets/icon.png'),backgroundColor:'#f6f8fc',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+    win=new BrowserWindow({show:shouldShow(state,smoke),width:930,height:638,minWidth:800,minHeight:540,resizable:true,title:'自由行',icon:path.resolve(__dirname,'../assets/icon.png'),backgroundColor:'#f6f8fc',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
     win.setMenuBarVisibility(false);
     win.webContents.session.setPermissionRequestHandler((contents,permission,callback,details)=>{callback(contents===win.webContents&&permission==='media'&&Array.isArray(details.mediaTypes)&&details.mediaTypes.includes('video')&&!details.mediaTypes.includes('audio'));});
     win.webContents.session.setPermissionCheckHandler((contents,permission)=>contents===win.webContents&&permission==='media');
@@ -172,7 +181,7 @@ else {
     win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',e=>e.preventDefault());
     ipcMain.handle('zyx:action',async(event,action,payload={})=>{
       if(event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||!Object.hasOwn(actions,action))return {ok:false,error:'请求无效'};
-      const read=['state','runningApps','testNode','chooseApp'].includes(action);if(!read&&mutating)return {ok:false,error:'操作处理中，请稍候'};
+      const read=['state','runningApps','testNode','chooseApp','previewImport','shareData','copyShare'].includes(action);if(!read&&mutating)return {ok:false,error:'操作处理中，请稍候'};
       if(!read)mutating=true;
       try{const value=await actions[action](payload);emit();return {ok:true,value};}catch(e){return {ok:false,error:runtime.cleanError(e)};}finally{if(!read){mutating=false;updateTray();}}
     });

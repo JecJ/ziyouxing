@@ -50,7 +50,7 @@ async function applyRoutingRules(rules,apps=state.apps){
   try{await save();}catch(error){state.rules=previous;state.apps=previousApps;throw error;}
   finally{if(reconnect)await runtime.start(state);}
 }
-async function disconnectBeforeEdit(){if(runtime.busy)throw Error('连接正在切换，请稍候');if(runtime.status==='connected')await runtime.stop();}
+async function disconnectBeforeEdit(){if(runtime.busy)throw Error('连接正在切换，请稍候');if(runtime.status==='connected')await runtime.stop();else runtime.nodeLatency.clear();}
 function applyTheme(){nativeTheme.themeSource=state.settings.theme;win?.setBackgroundColor('#00000000');}
 const {subscriptionText}=require('./subscription-fetch.cjs');
 
@@ -96,7 +96,9 @@ const actions={
   async selectNode(p){if(!state.nodes.some(n=>n.id===p.id))throw Error('节点不存在');if(state.selected===p.id)return;if(runtime.busy)throw Error('连接正在切换，请稍候');if(runtime.status==='connected')await runtime.switchNode({...state,selected:p.id});state.selected=p.id;await save();},
   async nodePreference(p){const n=state.nodes.find(n=>n.id===p.id);if(!n||!['auto','mihomo','xray','singbox'].includes(p.preference))throw Error('设置无效');if(p.preference==='singbox'&&!require('./singbox.cjs').supports(n))throw Error('此节点不支持 sing-box');if(p.preference==='mihomo'&&!n.mihomo)throw Error('该节点仅支持 Xray');if(p.preference==='xray'&&!canXray(n))throw Error('该节点不能转换到 Xray');await disconnectBeforeEdit();n.preference=p.preference;await save();},
   async deleteNode(p){checkBridgeReferences(state.nodes,[p.id]);if(state.apps.some(a=>a.nodeId===p.id))throw Error('请先解除应用对该节点的指定');await disconnectBeforeEdit();state.nodes=state.nodes.filter(n=>n.id!==p.id);if(state.selected===p.id)state.selected=state.nodes[0]?.id||null;await save();},
-  async testNode(p){if(p.kind&&p.kind!=='delay')throw Error('下载测速已关闭');nodeTester ||= new NodeTester(runtime.resourceDir);return nodeTester.run(structuredClone(state),p.id,p.kind||'delay');},
+  async testNode(p){if(p.kind&&p.kind!=='delay')throw Error('下载测速已关闭');if(!state.nodes.some(n=>n.id===p.id))throw Error('节点不存在');
+    const isolated=()=>{nodeTester ||= new NodeTester(runtime.resourceDir);return nodeTester.run(structuredClone(state),p.id,p.kind||'delay');};
+    return !p.kind||p.kind==='delay'?runtime.testLatency(p.id,isolated):isolated();},
   async chooseApp(){const r=await dialog.showOpenDialog(win,{title:'选择应用程序',properties:['openFile','multiSelections'],filters:[{name:'Windows 应用',extensions:['exe']}]});if(r.canceled)return null;return r.filePaths.map(file=>({name:path.basename(file,'.exe'),process:path.basename(file),path:file}));},
   async runningApps(){const {stdout}=await promisify(execFile)('powershell.exe',['-NoProfile','-NonInteractive','-Command',"[Console]::OutputEncoding=[Text.UTF8Encoding]::new(); Get-Process | Where-Object { $_.Path -and $_.MainWindowHandle -ne 0 } | Select-Object ProcessName,Path -Unique | ConvertTo-Json -Compress"],{windowsHide:true,timeout:10000,encoding:'utf8'});if(!stdout.trim())return [];return [].concat(JSON.parse(stdout)).map(p=>({name:p.ProcessName,path:p.Path,process:path.basename(p.Path)})).filter(p=>!p.process.toLowerCase().includes('ziyouxing'));},
   async saveApp(input){
@@ -157,8 +159,8 @@ else {
   app.on('second-instance',()=>{win?.show();win?.focus();});
   app.whenReady().then(async()=>{
     const userDir=app.getPath('userData');await fs.mkdir(userDir,{recursive:true});storeFile=path.join(userDir,'profiles.encrypted');
-    state=await load();runtime=new Runtime(app.isPackaged?path.join(process.resourcesPath,'cores'):path.resolve(__dirname,'../resources'),userDir,emit);await runtime.recover();
-    win=new BrowserWindow({...windowOptions,show:shouldShow(state,smoke),width:1240,height:850,minWidth:1000,minHeight:700,title:'自由行',icon:path.resolve(__dirname,'../assets/icon.ico'),backgroundColor:'#00000000',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+    state=await load();runtime=new Runtime(app.isPackaged?path.join(process.resourcesPath,'cores'):path.resolve(__dirname,'../resources'),userDir,emit,require('./real-delay.cjs').liveDelay);await runtime.recover();
+    win=new BrowserWindow({...windowOptions,show:shouldShow(state,smoke),width:930,height:638,minWidth:800,minHeight:540,resizable:true,title:'自由行',icon:path.resolve(__dirname,'../assets/icon.ico'),backgroundColor:'#00000000',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
     win.setMenuBarVisibility(false);attachWindowChrome(win,ipcMain);
     win.webContents.session.setPermissionRequestHandler((contents,permission,callback,details)=>{callback(contents===win.webContents&&permission==='media'&&Array.isArray(details.mediaTypes)&&details.mediaTypes.includes('video')&&!details.mediaTypes.includes('audio'));});
     win.webContents.session.setPermissionCheckHandler((contents,permission)=>contents===win.webContents&&permission==='media');

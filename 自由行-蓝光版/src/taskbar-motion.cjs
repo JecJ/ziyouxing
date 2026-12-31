@@ -31,12 +31,29 @@ function attachTaskbarMotion(win,{BrowserWindow,screen,queryTaskbar}){
   const run={cancelled:false};active=run;
   try{
    // The screenshot remains in memory and is never written to disk.
-   await refreshTarget(true);
+   // A cold accessibility provider must not freeze the minimize button.
+   let timeout;
+   const located = await Promise.race([
+     refreshTarget(true).then(() => Boolean(cache)),
+     new Promise(resolve => {timeout = setTimeout(() => resolve(false), 180);})
+   ]);
+   clearTimeout(timeout);
    if(run.cancelled||closed)return;
-   if(!cache){win.minimize();return;}
+   if(!located || !cache){
+     // Never guess the taskbar location on a different display.
+     if(win.webContents.executeJavaScript){
+       await Promise.race([
+         win.webContents.executeJavaScript('window.zyxWindowExit?.()'),
+         new Promise(resolve => {timeout = setTimeout(resolve, 310);})
+       ]);
+       clearTimeout(timeout);
+     }
+     if(!run.cancelled&&!closed&&!win.isDestroyed())win.minimize();
+     return;
+   }
    const from=win.getBounds(),target=cache,geometry=motionGeometry(from,target.rect),image=await win.webContents.capturePage();
    await createOverlay();if(run.cancelled||closed)return;overlay.setBounds(geometry.bounds);
-   await overlay.webContents.executeJavaScript('window.prepareTaskbarTransition('+JSON.stringify({...geometry,image:image.toDataURL(),duration:280,targetSource:target.source,targetRect:target.rect})+')');
+   await overlay.webContents.executeJavaScript('window.prepareTaskbarTransition('+JSON.stringify({...geometry,image:image.toDataURL(),duration:485,targetSource:target.source,targetRect:target.rect})+')');
    if(run.cancelled||closed)return;overlay.showInactive();await overlay.webContents.executeJavaScript('window.taskbarFrameReady()');
    if(run.cancelled||closed)return;win.minimize();await overlay.webContents.executeJavaScript('window.playTaskbarTransition()');
   }catch{if(!run.cancelled&&!closed&&!win.isDestroyed())win.minimize();}

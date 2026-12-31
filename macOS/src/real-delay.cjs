@@ -38,24 +38,28 @@ async function tunnel(port, target, signal) {
   }
 }
 
-async function realDelay(port, url='https://www.google.com/generate_204') {
+async function realDelay(port, url='https://www.google.com/generate_204', parentSignal) {
   const target = new URL(url);
   const client = target.protocol === 'https:' ? https : http;
   const agent = new client.Agent({keepAlive:true,maxSockets:1});
   const controller = new AbortController();
-  const {signal} = controller;
+  const signal = parentSignal ? AbortSignal.any([parentSignal,controller.signal]) : controller.signal;
   agent.createConnection = (_,done) => {
     tunnel(port,target,signal).then(s=>done(null,s),err=>done(err));
   };
   const samples = [];
   try {
-    await pause(1000);
+    if (!parentSignal) await pause(1000);
     const timer = setTimeout(()=>controller.abort(),5000);
     try {
       for (let i=0;i<2;i++) {
         const start = performance.now();
         await new Promise((resolve,reject)=>{
           client.get(target,{agent,signal},res=>{
+            if (res.statusCode < 200 || res.statusCode >= 300) {
+              res.destroy();
+              return reject(Error('测试服务响应 '+res.statusCode));
+            }
             res.on('error',reject);
             res.on('end',resolve);
             res.resume();
@@ -73,4 +77,12 @@ async function realDelay(port, url='https://www.google.com/generate_204') {
     throw err;
   } finally { agent.destroy(); }
 }
-module.exports={realDelay};
+async function liveDelay(port,signal) {
+  for (const host of ['www.google.com','www.gstatic.com','cp.cloudflare.com']) {
+    signal.throwIfAborted();
+    try { return await realDelay(port,'https://'+host+'/generate_204',signal); }
+    catch { signal.throwIfAborted(); }
+  }
+  throw Error('测试地址均未响应');
+}
+module.exports={realDelay,liveDelay};

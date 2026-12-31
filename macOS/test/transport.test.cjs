@@ -28,8 +28,16 @@ test('live switching routes normal and exit requests through each of three disti
     const pids=runtime.children.map(c=>c.pid),ports={...runtime.ports};
     runtime.probe=async()=>{throw Error('内核接口响应 503')};
     runtime.refreshExitInfo=async()=>{};
+    const {realDelay}=require('../src/real-delay.cjs');
+    const localUrl='http://transport.ziyouxing.invalid/latency';
+    runtime.nodeLatency.measure=(port,signal)=>realDelay(port,localUrl,signal);
     for(const n of [nodes[1],nodes[2],nodes[0]]){
+      paths.length=0;
       await runtime.switchNode({...state,selected:n.id});
+      const measurement=await runtime.testLatency(n.id,()=>assert.fail('should use live node'));
+      assert.ok(measurement.delay>0);
+      assert.equal(runtime.snapshot().nodeDelays[n.id].delay,measurement.delay);
+      assert.equal(paths.at(-1),n.id,'latency test did not use the selected proxy');
       assert.equal((await runtime.api('/proxies/PROXY')).now,runtime.mapping[n.id].tag);
       assert.deepEqual(runtime.children.map(c=>c.pid),pids);
       paths.length=0;
@@ -41,6 +49,9 @@ test('live switching routes normal and exit requests through each of three disti
     for(const mode of ['direct','global','smart']){
       const next={...state,settings:{...state.settings,mode}};
       await runtime.reloadMode(next);
+      paths.length=0;
+      await runtime.testLatency(next.selected);
+      assert.equal(paths.at(-1),next.selected,'latency bypassed live node in '+mode);
       assert.equal(runtime.status,'connected');assert.deepEqual(runtime.children.map(c=>c.pid),pids);assert.deepEqual(runtime.ports,ports);
       const rules=await runtime.api('/rules');assert.equal(rules.rules.at(-1).proxy,mode==='direct'?'DIRECT':'PROXY');
       const c=count;assert.equal(await request(`http://127.0.0.1:${origin.address().port}/still-connected`),'ziyouxing-local-ok');assert.equal(count,c);
@@ -50,5 +61,5 @@ test('live switching routes normal and exit requests through each of three disti
     const {NodeTester}=require('../src/node-tester.cjs');const tester=new NodeTester(path.join(root,'resources'),{delay:'http://transport.ziyouxing.invalid/delay',speed:'http://transport.ziyouxing.invalid/speed'});
     const unchanged=structuredClone(state);
     for(const n of nodes){const before=count;const delay=await tester.run(state,n.id,'delay');assert.ok(delay.delay>=0);const speed=await tester.run(state,n.id,'speed');assert.ok(speed.speed>0);assert.equal(speed.bytes,Buffer.byteLength('ziyouxing-local-ok'));assert.ok(count>before);assert.equal(tester.busy,false);assert.deepEqual(runtime.children.map(c=>c.pid),pids);assert.equal(runtime.status,'connected');assert.deepEqual(state,unchanged);}
-  }finally{await runtime.killCores();for(const socket of sockets)socket.destroy();for(const server of servers)server.close();origin.closeAllConnections();origin.close();}
+  }finally{runtime.nodeLatency.clear();await runtime.killCores();for(const socket of sockets)socket.destroy();for(const server of servers)server.close();origin.closeAllConnections();origin.close();}
 });

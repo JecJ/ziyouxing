@@ -1,0 +1,25 @@
+.node-delay{position:relative;min-width:0;container-type:inline-size}
+.node-delay .nt-reading{min-width:0;font-variant-numeric:tabular-nums}
+.node-delay .nt-reading time{white-space:nowrap}
+.node-delay .measure{
+  position:absolute;right:9px;bottom:12px;display:grid;place-items:center;
+  width:28px;height:28px;border:0;border-radius:8px;padding:5px;
+  box-shadow:none;background:transparent;color:var(--muted);
+  transition:background-color .16s ease,color .16s ease;
+}
+.node-delay .measure svg{width:16px;height:16px}
+.node-delay .measure:hover:not(:disabled){color:var(--blue);background:rgba(125,180,238,.14)}
+.node-delay .measure:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.node-delay .metric .nt-progress{font-size:12px;margin:0;letter-spacing:0}
+.grid.nt-overview{grid-template-columns:repeat(4,minmax(0,1fr))}
+.grid.nt-overview>.card{min-width:0}
+.mac-delay .measure{bottom:50%;transform:translateY(50%)}
+@container (max-width:175px){
+  .node-delay .metric-symbol{display:none}
+  .node-delay .metric{font-size:19px}
+  .node-delay .nt-reading .muted{font-size:10px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .node-delay .measure[aria-busy=true] svg{animation:nt-spin .95s linear infinite}
+}
+@keyframes nt-spin{to{transform:rotate(360deg)}}

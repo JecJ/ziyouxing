@@ -14,8 +14,14 @@ public final class NodeTester {
   throw failure;
  }
  private static final String[] TARGETS={"https://www.google.com/generate_204","https://www.gstatic.com/generate_204","https://cp.cloudflare.com/generate_204"};
- private static JSONObject measureRequests(int port,String engine)throws Exception{
-  for(String url:TARGETS){try{long delay=DelaySampling.bestOfTwo(()->RealDelayHttp.measure(port,url));return obj("delay",delay,"target",new URL(url).getHost(),"engine",engine,"method","real-http-get","samples",2);}catch(InterruptedException e){throw e;}catch(Exception ignored){}}
+ static JSONObject measureRequests(int port,String engine)throws Exception{
+  return measureRequests(port,engine,null);
+ }
+ static JSONObject measureRequests(int port,String engine,LiveLatency.Session session)throws Exception{
+  for(String url:TARGETS){try{long delay=DelaySampling.bestOfTwo(()->{
+    if(session!=null&&TunnelService.latency.current()!=session)throw new InterruptedException("节点已切换");
+    return RealDelayHttp.measure(port,url);
+  });return obj("delay",delay,"target",new URL(url).getHost(),"engine",engine,"method","real-http-get","samples",2);}catch(InterruptedException e){throw e;}catch(Exception ignored){}}
   throw new Exception("真连接延迟测试失败：测试地址均未响应，节点可能仍可访问其他网站");
  }
  private static JSONObject runOnce(Context context,JSONObject node,String kind,JSONObject landing)throws Exception{

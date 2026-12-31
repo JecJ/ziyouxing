@@ -71,7 +71,13 @@ public final class MainActivity extends Activity {
   private JSONObject addText(JSONObject d,String text,String source,String subId)throws Exception{Profiles.Result r=Profiles.parse(text,source);JSONArray ns=d.getJSONArray("nodes");if(ns.length()+r.nodes.length()>1000)throw new Exception("节点总数最多 1000 个");for(int i=0;i<r.nodes.length();i++){JSONObject n=r.nodes.getJSONObject(i);if(subId!=null)n.put("subscriptionId",subId);ns.put(n);}if(d.optString("selected").isEmpty())d.put("selected",r.nodes.getJSONObject(0).getString("id"));return obj("count",r.nodes.length(),"warnings",r.warnings);}
   private JSONObject fetchSubscription(String url)throws Exception{SubscriptionDownload.Result r=SubscriptionDownload.fetch(url);String[] title=SubscriptionName.from(r.title,r.disposition,url);return obj("text",r.text,"name",title[0],"recognized",Boolean.parseBoolean(title[1]));}
   private String read(InputStream in)throws Exception{ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buffer=new byte[16384];for(int n;(n=in.read(buffer))>=0;){out.write(buffer,0,n);if(out.size()>8*1024*1024)throw new Exception("内容超过 8 MB");}return out.toString("UTF-8");}
-  private void recordDelay(String id,JSONObject result,String error)throws Exception{synchronized(Store.class){if(LatencyHistory.record(Store.get(this),id,result,error))Store.save(this);}}
+  private void recordDelay(LiveLatency.Session owner,JSONObject snapshot,String id,JSONObject result,String error)throws Exception{
+    synchronized(Store.class){
+      JSONObject current=Store.get(this);
+      if(owner!=TunnelService.latency.current()||!LatencyHistory.sameRoute(snapshot,current,id))throw new Exception("节点已切换");
+      if(LatencyHistory.record(current,id,result,error))Store.save(this);
+    }
+  }
   private Object action(String a,JSONObject p)throws Exception{
     JSONObject d=Store.get(this);if(a.equals("state"))return state();if(a.equals("background")){runOnUiThread(()->moveTaskToBack(true));return null;}if(a.equals("connect")){requestConnect();return null;}if(a.equals("disconnect")){runOnUiThread(()->launchService(TunnelService.STOP));return null;}
     if(a.equals("file")){runOnUiThread(()->{Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(pick,12);});return null;}
@@ -80,7 +86,31 @@ public final class MainActivity extends Activity {
     if(a.equals("reorderNode")){JSONObject result=Groups.reorder(d,p);if(result.getBoolean("moved"))save(false);return result;}
     if(a.equals("moveNodesGroup")){JSONObject result=Groups.moveMany(d,p);save(false);return result;}
     if(a.equals("apps")){List<ResolveInfo> found=getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0);TreeMap<String,JSONObject> list=new TreeMap<>();for(ResolveInfo r:found){String pkg=r.activityInfo.packageName;if(pkg.equals(getPackageName()))continue;ApplicationInfo info=getPackageManager().getApplicationInfo(pkg,0);list.put(pkg,obj("name",getPackageManager().getApplicationLabel(info).toString(),"package",pkg,"uid",info.uid));}return new JSONArray(list.values());}
-    if(a.equals("testNode")){JSONObject snapshot=Store.snapshot(this);String id=p.getString("id"),kind=p.optString("kind","delay");if(!kind.equals("delay"))throw new Exception("下载测速已关闭");try{JSONObject result=NodeTester.run(this,snapshot,id,kind);if(kind.equals("delay"))recordDelay(id,result,null);return result;}catch(Exception error){if(kind.equals("delay"))recordDelay(id,null,TunnelService.safeError(error));throw error;}}
+    if(a.equals("testNode")){
+      String id=p.getString("id");
+      if(!p.optString("kind","delay").equals("delay"))throw new Exception("下载测速已关闭");
+      LiveLatency.Session owner=TunnelService.latency.current();
+      if(p.optLong("session",owner.generation)!=owner.generation)throw new Exception("节点已切换");
+      JSONObject snapshot=Store.snapshot(this);
+      if(owner.port>0&&owner.id.equals(id)){
+        if(!snapshot.optString("selected").equals(id))throw new Exception("节点已切换");
+        JSONObject result;
+        try{
+          result=NodeTester.measureRequests(owner.port,TunnelService.status().optString("engine"),owner);
+        }catch(Exception failure){
+          TunnelService.latency.accept(owner,0,System.currentTimeMillis());
+          throw failure;
+        }
+        long at=System.currentTimeMillis();
+        if(!TunnelService.latency.accept(owner,result.optLong("delay"),at))throw new Exception("节点已切换");
+        return result.put("measuredAt",at);
+      }
+      JSONObject result;
+      try{result=NodeTester.run(this,snapshot,id,"delay");}
+      catch(Exception failure){recordDelay(owner,snapshot,id,null,TunnelService.safeError(failure));throw failure;}
+      recordDelay(owner,snapshot,id,result,null);
+      return result;
+    }
     if(a.equals("groupShareData")||a.equals("copyGroupShare")){JSONObject data=GroupTransfer.export(d,p);if(a.equals("copyGroupShare")){android.content.ClipData clip=android.content.ClipData.newPlainText(data.getString("name"),data.getString("text"));if(Build.VERSION.SDK_INT>=33){android.os.PersistableBundle extras=new android.os.PersistableBundle();extras.putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE,true);clip.getDescription().setExtras(extras);}((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(clip);return null;}return data;}
     if(a.equals("deleteManagedGroup")){ensureIdle();GroupTransfer.delete(d,p.getString("id"),p.optBoolean("withNodes"));save(p.optBoolean("withNodes"));return null;}
     if(a.equals("renameNode")){
@@ -98,7 +128,7 @@ public final class MainActivity extends Activity {
       return null;
     }
     if(a.equals("nodeEditData"))return NodeEditor.details(find(d.getJSONArray("nodes"),p.getString("id")));
-    if(a.equals("saveNode")){ensureIdle();JSONArray ns=d.getJSONArray("nodes");JSONObject old=find(ns,p.getString("id")),next=NodeEditor.edit(old,p);if(!next.optString("bridgeNodeId").isEmpty()&&!NodeBridge.bridgeable(next))throw new Exception("请先取消桥接，再更改出口协议");for(int i=0;i<ns.length();i++)if(ns.getJSONObject(i).getString("id").equals(p.getString("id"))){ns.put(i,next);break;}save(true);return null;}
+    if(a.equals("saveNode")){ensureIdle();JSONArray ns=d.getJSONArray("nodes");JSONObject old=find(ns,p.getString("id")),next=NodeEditor.edit(old,p);if(!next.optString("bridgeNodeId").isEmpty()&&!NodeBridge.bridgeable(next))throw new Exception("请先取消桥接，再更改出口协议");for(int i=0;i<ns.length();i++)if(ns.getJSONObject(i).getString("id").equals(p.getString("id"))){ns.put(i,next);LatencyHistory.invalidate(d,p.getString("id"));break;}save(true);return null;}
     if(a.equals("nodeShareData")||a.equals("copyNode")){JSONObject n=find(d.getJSONArray("nodes"),p.getString("id"));String text=Profiles.share(n);if(a.equals("copyNode")){android.content.ClipData clip=android.content.ClipData.newPlainText(n.getString("name"),text);if(Build.VERSION.SDK_INT>=33){android.os.PersistableBundle extras=new android.os.PersistableBundle();extras.putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE,true);clip.getDescription().setExtras(extras);}((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(clip);return null;}return obj("name",n.getString("name"),"text",text);}
     if(Arrays.asList("saveGroup","deleteGroup","moveNodeGroup","groupExpansion").contains(a)){
       if(a.equals("saveGroup"))Groups.save(d,p);else if(a.equals("deleteGroup"))Groups.delete(d,p.getString("id"));else if(a.equals("groupExpansion"))Groups.expansion(d,p.getJSONArray("ids"));else{Groups.validate(d,p.getString("groupId"));find(d.getJSONArray("nodes"),p.getString("id")).put("groupId",p.getString("groupId"));}save(false);return null;
@@ -116,7 +146,7 @@ public final class MainActivity extends Activity {
         return null;
       }
       d.put("selected",p.getString("id"));break;
-      case "preference":{JSONObject n=find(d.getJSONArray("nodes"),p.getString("id"));String pref=p.getString("preference");if(!Arrays.asList("auto","mihomo","xray","singbox").contains(pref))throw new Exception("内核选项无效");if(pref.equals("singbox")&&!SingBox.supports(n)||pref.equals("mihomo")&&!n.has("mihomo")||pref.equals("xray")&&!Profiles.canXray(n))throw new Exception("此节点不兼容所选内核");n.put("preference",pref);break;}
+      case "preference":{JSONObject n=find(d.getJSONArray("nodes"),p.getString("id"));String pref=p.getString("preference");if(!Arrays.asList("auto","mihomo","xray","singbox").contains(pref))throw new Exception("内核选项无效");if(pref.equals("singbox")&&!SingBox.supports(n)||pref.equals("mihomo")&&!n.has("mihomo")||pref.equals("xray")&&!Profiles.canXray(n))throw new Exception("此节点不兼容所选内核");if(!pref.equals(n.optString("preference","auto")))LatencyHistory.invalidate(d,n.getString("id"));n.put("preference",pref);break;}
       case "deleteNode":{Set<String> ids=Collections.singleton(p.getString("id"));checkReferences(d,ids);d.put("nodes",remove(d.getJSONArray("nodes"),ids));if(ids.contains(d.optString("selected")))d.put("selected",d.getJSONArray("nodes").length()>0?d.getJSONArray("nodes").getJSONObject(0).getString("id"):"");break;}
       case "deleteSubscription":{String id=p.getString("id");Set<String> ids=new HashSet<>();JSONArray ns=d.getJSONArray("nodes");for(int i=0;i<ns.length();i++)if(ns.getJSONObject(i).optString("subscriptionId").equals(id))ids.add(ns.getJSONObject(i).getString("id"));checkReferences(d,ids);d.put("nodes",remove(ns,ids));d.put("subscriptions",remove(d.getJSONArray("subscriptions"),Collections.singleton(id)));if(ids.contains(d.optString("selected")))d.put("selected",d.getJSONArray("nodes").length()>0?d.getJSONArray("nodes").getJSONObject(0).getString("id"):"");break;}
       case "saveApp":{

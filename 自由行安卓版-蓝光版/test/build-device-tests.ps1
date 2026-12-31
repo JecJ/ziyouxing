@@ -17,7 +17,7 @@ foreach($kind in @('device','probe')){
   & "$bin\jar.exe" cf "$dir\classes.jar" -C "$dir\classes" .
   & "$sdk\d8.bat" --min-api 29 --lib tools\android-35\android.jar --classpath out\appclasses.jar --classpath tools\libv2ray\classes.jar --output "$dir\dex" "$dir\classes.jar"
   if($LASTEXITCODE -ne 0){throw 'test DEX failed'}
-  & 'C:\Users\Administrator\.codex\skills\vps-reality-deploy\.venv\Scripts\python.exe' -c "import zipfile; z=zipfile.ZipFile(r'$dir/base.apk','a',zipfile.ZIP_DEFLATED); z.write(r'$dir/dex/classes.dex','classes.dex'); z.close()"
+  & python -c "import zipfile; z=zipfile.ZipFile(r'$dir/base.apk','a',zipfile.ZIP_DEFLATED); z.write(r'$dir/dex/classes.dex','classes.dex'); z.close()"
   & "$sdk\zipalign.exe" -f 4 "$dir\base.apk" "$dir\aligned.apk"
   & "$sdk\apksigner.bat" sign --ks .signing\release.p12 --ks-key-alias ziyouxing --ks-pass env:ZYX_KEY_PASSWORD --out "$dir\test.apk" "$dir\aligned.apk"
   if($LASTEXITCODE -ne 0){throw 'test APK signature failed'}
