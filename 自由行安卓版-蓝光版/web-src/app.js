@@ -283,7 +283,7 @@ function settings(){
    <span><strong>运行记录</strong><small>查看本次连接事件</small></span><span class="chevron">›</span>
  </button></div>
  <h2 class="settings-label">关于</h2>
- <div class="card settings-about"><img src="logo.svg" alt=""><div><h2>自由行 <span class="badge">蓝光版 ${esc(state.version)}</span></h2><small>Mihomo · Xray · sing-box</small></div></div>`;
+ <div class="card settings-about"><img src="logo.svg" alt=""><div><h2>自由行 <span class="badge">蓝光版 ${esc(state.version)}</span></h2><small>Mihomo · Xray · sing-box</small></div><button type="button" data-update-open class="small">检查更新</button></div>`;
 }
 function websiteHost(raw){
  const invalid=()=>{throw Error('请输入有效域名或 HTTP(S) 网址，例如 example.com')};
@@ -515,3 +515,5 @@ pageViewport.addEventListener('pointercancel',()=>{pageSwipe=null;},true);
 pageViewport.addEventListener('click',e=>{if(performance.now()<suppressPageClickUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
 
 window.addEventListener('resize',()=>requestAnimationFrame(syncNavIndicator));
+
+window.ZyxUpdates?.init({call,modal,close:close,current:()=>state?.version,mobile:true});

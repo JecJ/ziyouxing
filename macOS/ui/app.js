@@ -231,6 +231,7 @@ function settingsPage(){
       <b>关于自由行</b><small>macOS ${esc(S.version)}</small>
       <svg class="arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="m7 5 5 5-5 5"/></svg>
     </button>
+    <button type="button" data-update-open class="small">检查更新</button>
     ${actionButton('quit','退出自由行','small')}
   </section>`;
 }
@@ -400,3 +401,5 @@ ZyxNodeTests.init({state:()=>S,call,modal,close:closeModal,notice:toast,render:(
 document.addEventListener('submit',async e=>{const f=e.target;if(f.getAttribute('id')!=='local-port-form')return;e.preventDefault();e.stopImmediatePropagation();const b=f.querySelector('button');b.disabled=true;try{await call('settings',{localPort:Number(f.elements.port.value)});toast('本地代理端口已保存');await refresh();}catch(error){toast(error.message);}finally{b.disabled=false;}},true);
 
 ZyxBridge.init({state:()=>S,call,modal,close:closeModal,notice:toast,refresh});
+
+window.ZyxUpdates?.init({call,modal,close:closeModal,current:()=>S?.version,mobile:false});

@@ -1,0 +1,21 @@
+.update-panel{display:grid;gap:14px;min-width:0;color:var(--text);font-size:14px}
+.update-summary{display:grid;gap:6px}
+.update-summary b{font-size:18px;overflow-wrap:anywhere}
+.update-panel small,.update-progress,.update-panel [role=status]{color:var(--muted);font-size:12px;line-height:1.55}
+.update-panel [role=status]:empty{display:none}
+.update-notes{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);border-radius:12px;padding:13px;line-height:1.7;max-height:30vh;overflow:auto}
+.update-panel progress{width:100%;height:9px;accent-color:var(--blue)}
+.update-progress{margin-top:-10px;text-align:right;font-variant-numeric:tabular-nums}
+.update-options{border-block:1px solid var(--line)}
+.update-panel .update-pref{background:none;color:inherit;display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;border:0;box-shadow:none;padding:10px 0;min-height:44px}
+.update-pref i{width:36px;height:21px;background:var(--muted);border-radius:30px;padding:3px;transition:background .18s}
+.update-pref i::after{content:"";display:block;width:15px;height:15px;background:white;border-radius:50%;transition:transform .18s}
+.update-pref[aria-checked=true] i{background:var(--blue)}
+.update-pref[aria-checked=true] i::after{transform:translateX(15px)}
+.update-buttons{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.update-buttons button{min-height:36px}
+.pref-about [data-update-open],.settings-about [data-update-open]{margin-left:auto;flex-shrink:0}
+.glass-mobile .settings-about{flex-wrap:wrap}
+.glass-mobile .update-buttons button{min-height:42px;padding-inline:10px;font-size:13px}
+@media(prefers-reduced-motion:reduce){.update-pref i,.update-pref i::after{transition:none}}
+.update-options [data-update=check]{margin-bottom:9px}

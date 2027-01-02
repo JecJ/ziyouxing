@@ -234,6 +234,7 @@ function settingsPage(){
       <b>关于自由行</b><small>蓝光版 ${esc(S.version)}</small>
       <svg class="arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="m7 5 5 5-5 5"/></svg>
     </button>
+    <button type="button" data-update-open class="small">检查更新</button>
     ${actionButton('quit','退出自由行','small')}
   </section>`;
 }
@@ -410,3 +411,5 @@ ZyxGroupWorkflows.init({state:()=>S,call,refresh:refresh,modal,close:closeModal,
 document.addEventListener('input',e=>{if(e.target.id!=='home-node-search')return;const q=e.target.value.trim().toLowerCase();document.querySelectorAll('.home-picker-group').forEach(group=>{let count=0;group.querySelectorAll('.home-picker-row').forEach(row=>{row.hidden=!!q&&!row.dataset.pickerName.includes(q);if(!row.hidden)count++;});group.hidden=!count;if(q&&count)group.open=true;});});
 
 ZyxProfileShare.init({call,modal,notice:toast});
+
+window.ZyxUpdates?.init({call,modal,close:closeModal,current:()=>S?.version,mobile:false});

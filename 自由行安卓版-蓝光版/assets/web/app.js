@@ -68,8 +68,8 @@
   let powerClock = { phase: "off", since: performance.now() };
   const powerPhase = () => state.runtime.status === "stopping" ? "stopping" : connected() ? "on" : busy() ? "pending" : "off";
   const nodeName = (id) => {
-    var _a;
-    return ((_a = state.nodes.find((n) => n.id === id)) == null ? void 0 : _a.name) || "\u672A\u9009\u62E9\u8282\u70B9";
+    var _a2;
+    return ((_a2 = state.nodes.find((n) => n.id === id)) == null ? void 0 : _a2.name) || "\u672A\u9009\u62E9\u8282\u70B9";
   };
   const button = (action, label, cls = "", id = "") => `<button type="button" class="${cls}" data-action="${action}" data-id="${esc(id)}">${label}</button>`;
   const options = (map, selected) => Object.entries(map).map(([k, v]) => `<option value="${esc(k)}"${k === selected ? " selected" : ""}>${esc(v)}</option>`).join("");
@@ -199,7 +199,7 @@
     setTimeout(schedule, 300);
   }
   function render(force = false) {
-    var _a, _b;
+    var _a2, _b;
     if (window.ZyxNodeDragging) return;
     if (!state) return;
     document.body.dataset.view = page;
@@ -224,7 +224,7 @@
     if (page === "nodes") for (const el of document.querySelectorAll("[data-node-group]")) {
       oldGroups.set(el.dataset.nodeGroup, { expanded: el.dataset.expanded, height: el.querySelector(".node-group-body").getBoundingClientRect().height });
     }
-    const filter = (_a = $("#search")) == null ? void 0 : _a.value, focused = ((_b = document.activeElement) == null ? void 0 : _b.id) === "search";
+    const filter = (_a2 = $("#search")) == null ? void 0 : _a2.value, focused = ((_b = document.activeElement) == null ? void 0 : _b.id) === "search";
     const addLabel = { nodes: "\u5BFC\u5165\u8282\u70B9", subscriptions: "\u6DFB\u52A0\u8BA2\u9605", apps: "\u6DFB\u52A0\u5E94\u7528", rules: "\u6DFB\u52A0\u7F51\u7AD9" }[page];
     $("#header-add").hidden = !addLabel;
     $("#header-add").setAttribute("aria-label", addLabel || "\u6DFB\u52A0");
@@ -465,7 +465,7 @@
    <span><strong>\u8FD0\u884C\u8BB0\u5F55</strong><small>\u67E5\u770B\u672C\u6B21\u8FDE\u63A5\u4E8B\u4EF6</small></span><span class="chevron">\u203A</span>
  </button></div>
  <h2 class="settings-label">\u5173\u4E8E</h2>
- <div class="card settings-about"><img src="logo.svg" alt=""><div><h2>\u81EA\u7531\u884C <span class="badge">\u84DD\u5149\u7248 ${esc(state.version)}</span></h2><small>Mihomo \xB7 Xray \xB7 sing-box</small></div></div>`;
+ <div class="card settings-about"><img src="logo.svg" alt=""><div><h2>\u81EA\u7531\u884C <span class="badge">\u84DD\u5149\u7248 ${esc(state.version)}</span></h2><small>Mihomo \xB7 Xray \xB7 sing-box</small></div><button type="button" data-update-open class="small">\u68C0\u67E5\u66F4\u65B0</button></div>`;
   }
   function websiteHost(raw) {
     const invalid = () => {
@@ -661,9 +661,9 @@
     modal("\u5E94\u7528\u8FDE\u63A5\u65B9\u5F0F", `<form id="app-form"><div class="field"><label>\u5E94\u7528</label><input value="${esc(a.name)}" readonly><small>${esc(a.package)}</small></div><div class="field"><label>\u8FDE\u63A5\u65B9\u5F0F</label><select name="mode">${options(appModes, a.mode || "proxy")}</select></div><div class="field"><label>\u4EE3\u7406\u8282\u70B9</label><select name="nodeId">${nodeOptions(a.nodeId)}</select><small>\u667A\u80FD\u5206\u6D41\u53EA\u8BA9\u8BE5\u5E94\u7528\u7684\u56FD\u5916\u8BF7\u6C42\u4F7F\u7528\u6240\u9009\u8282\u70B9\u3002</small></div>${actions()}</form>`);
   }
   function imported(r) {
-    var _a;
+    var _a2;
     close();
-    notice(`\u5DF2\u5BFC\u5165 ${r.count} \u4E2A\u8282\u70B9` + (((_a = r.warnings) == null ? void 0 : _a.length) ? "\n" + r.warnings.join("\n") : ""));
+    notice(`\u5DF2\u5BFC\u5165 ${r.count} \u4E2A\u8282\u70B9` + (((_a2 = r.warnings) == null ? void 0 : _a2.length) ? "\n" + r.warnings.join("\n") : ""));
   }
   document.addEventListener("click", async (e) => {
     const card = e.target.closest(".node-selectable");
@@ -1207,4 +1207,6 @@
     }
   }, true);
   window.addEventListener("resize", () => requestAnimationFrame(syncNavIndicator));
+  var _a;
+  (_a = window.ZyxUpdates) == null ? void 0 : _a.init({ call, modal, close, current: () => state == null ? void 0 : state.version, mobile: true });
 })();

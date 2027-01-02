@@ -12,6 +12,7 @@ const {trayStatus,trayMenu}=require('./tray.cjs');
 const {groupList,effectiveGroup,validGroup,saveGroup,deleteGroup,setExpansion,moveNodesGroup,reorderNode,reorderGroup,preserveNodeOrder}=require('./groups.cjs');
 const {translate}=require('../ui/i18n.js');
 const {rememberConnection,shouldResume,shouldShow}=require('./startup-state.cjs');
+let updater;
 let trayKey='';
 let win,tray,runtime,state,storeFile,quitting=false,mutating=false;
 const smoke=process.argv.includes('--ui-smoke');
@@ -55,6 +56,7 @@ function applyTheme(){nativeTheme.themeSource=state.settings.theme;win?.setBackg
 const {subscriptionText}=require('./subscription-fetch.cjs');
 
 const actions={
+  appUpdate(payload){return updater.action(payload);},
   shareData(p){return shareData(state,p);},
   copyShare(p){const data=shareData(state,p);clipboard.writeText(data.text);return {copied:true};},
   async reorderGroup(p){const result=reorderGroup(state,p);if(result.moved)await save();return result;},
@@ -159,6 +161,11 @@ else {
   app.on('second-instance',()=>{win?.show();win?.focus();});
   app.whenReady().then(async()=>{
     const userDir=app.getPath('userData');await fs.mkdir(userDir,{recursive:true});storeFile=path.join(userDir,'profiles.encrypted');
+    updater=require('./updates.cjs').create({
+      dir:path.join(userDir,'updates'),current:require('../package.json').version,allow:!smoke,
+      platform:process.platform==='darwin'?'mac-'+(app.runningUnderARM64Translation?'arm64':process.arch):'win-'+process.arch,
+      fetch:(url,options)=>require('electron').net.fetch(url,options),quit:()=>app.quit()
+    });
     state=await load();runtime=new Runtime(app.isPackaged?path.join(process.resourcesPath,'cores'):path.resolve(__dirname,'../resources'),userDir,emit,require('./real-delay.cjs').liveDelay);await runtime.recover();
     win=new BrowserWindow({...windowOptions,show:shouldShow(state,smoke),width:930,height:638,minWidth:800,minHeight:540,resizable:true,title:'自由行',icon:path.resolve(__dirname,'../assets/icon.ico'),backgroundColor:'#00000000',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
     win.setMenuBarVisibility(false);attachWindowChrome(win,ipcMain);
@@ -169,6 +176,7 @@ else {
     win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',e=>e.preventDefault());
     ipcMain.handle('zyx:action',async(event,action,payload={})=>{
       if(event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||!Object.hasOwn(actions,action))return {ok:false,error:'请求无效'};
+      if(action==='appUpdate')return {ok:true,value:actions.appUpdate(payload)};
       const read=['state','previewImport','runningApps','testNode','chooseApp','shareData','copyShare'].includes(action);if(!read&&mutating)return {ok:false,error:'操作处理中，请稍候'};
       if(!read)mutating=true;
       try{const value=await actions[action](payload);emit();return {ok:true,value};}catch(e){return {ok:false,error:runtime.cleanError(e)};}finally{if(!read){mutating=false;updateTray();}}
@@ -204,6 +212,10 @@ else {
     const watcher=spawn(process.execPath,[path.join(__dirname,'watchdog.cjs'),String(process.pid),runtime.backup,runtime.proxyScript(),runtime.childrenFile,runtime.dir],{detached:true,windowsHide:true,stdio:'ignore',env:{...process.env,ELECTRON_RUN_AS_NODE:'1'}});watcher.unref();
     if(shouldResume(state)){runtime.log('正在恢复上次连接');try{await runtime.start(state);}catch(e){runtime.log('自动恢复连接失败，请检查节点或管理员权限');emit();}}
   }).catch(async e=>{if(smoke){await fs.mkdir(smokeOut,{recursive:true});await fs.writeFile(path.join(smokeOut,'ui-error.txt'),String(e.stack));app.exit(1);return;}dialog.showErrorBox('自由行无法启动',String(e.message));app.exit(1);});
-  app.on('before-quit',e=>{quitting=true;if(runtime&&!runtime.finished){e.preventDefault();if(runtime.busy||nodeTester?.busy||mutating){setTimeout(()=>app.quit(),300);return;}runtime.finished=true;state.resumeConnection=rememberConnection(runtime);save().then(()=>runtime.stop()).then(()=>app.quit()).catch(()=>{runtime.finished=false;dialog.showErrorBox('请勿直接退出','恢复系统代理失败，请检查权限后重试。');quitting=false;win?.show();});}});
+  app.on('before-quit',e=>{quitting=true;if(runtime&&!runtime.finished){e.preventDefault();if(runtime.busy||nodeTester?.busy||mutating){setTimeout(()=>app.quit(),300);return;}runtime.finished=true;state.resumeConnection=rememberConnection(runtime);save().then(()=>runtime.stop()).then(async()=>{
+        try{await updater.handoff()}
+        catch(e){updater.failed();runtime.finished=false;quitting=false;win?.show();dialog.showErrorBox('更新未完成','无法启动安装程序，请重新检查更新。');return}
+        app.quit();
+      }).catch(()=>{updater?.failed();runtime.finished=false;dialog.showErrorBox('请勿直接退出','恢复系统代理失败，请检查权限后重试。');quitting=false;win?.show();});}});
   app.on('window-all-closed',()=>{if(!state?.settings.closeToTray||quitting)app.quit();});
 }

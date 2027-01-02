@@ -12,6 +12,7 @@ const {shareData}=require('./profile-share.cjs');
 const {groupList,effectiveGroup,validGroup,saveGroup,deleteGroup,setExpansion,moveNodesGroup,reorderNode,reorderGroup,preserveNodeOrder}=require('./groups.cjs');
 const {translate}=require('../ui/i18n.js');
 const {rememberConnection,shouldResume,shouldShow}=require('./startup-state.cjs');
+let updater;
 let trayKey='';
 let win,tray,runtime,state,storeFile,quitting=false,mutating=false;
 if(platform.isMac)app.setPath('userData',path.join(app.getPath('appData'),'Ziyouxing-macOS'));
@@ -19,7 +20,7 @@ const smoke=process.argv.includes('--ui-smoke');
 const smokeOut=process.env.ZYX_SMOKE_OUTPUT||path.resolve(__dirname,'../test-output');
 if(smoke)app.setPath('userData',path.join(smokeOut,'ui-profile'));
 const defaults=()=>({version:1,nodes:[],groups:[],selected:null,apps:[],rules:[],subscriptions:[],settings:{theme:'system',mode:'smart',tun:false,systemProxy:true,closeToTray:true,startAtLogin:false,silentStart:false,language:'zh-CN',localPort:57700}});
-function publicState(){const groups=groupList(state),ids=new Set(groups.map(g=>g.id));return {nodes:state.nodes.map(n=>({id:n.id,name:n.name,source:n.source,groupId:effectiveGroup(n,ids),type:n.mihomo?.type||n.xray?.protocol,preference:n.preference,bridgeable:bridgeable(n),bridgeNodeId:n.bridgeNodeId||'',supportsMihomo:!!n.mihomo,supportsSingbox:require('./singbox.cjs').supports(n),supportsXray:canXray(n)})),groups,expandedGroups:state.expandedGroups??null,selected:state.selected,apps:state.apps,rules:state.rules,subscriptions:state.subscriptions.map(s=>({id:s.id,name:s.name,updatedAt:s.updatedAt,count:state.nodes.filter(n=>n.subscriptionId===s.id).length})),settings:state.settings,dark:nativeTheme.shouldUseDarkColors,runtime:runtime.snapshot(),version:app.getVersion(),platform:process.platform};}
+function publicState(){const groups=groupList(state),ids=new Set(groups.map(g=>g.id));return {nodes:state.nodes.map(n=>({id:n.id,name:n.name,source:n.source,groupId:effectiveGroup(n,ids),type:n.mihomo?.type||n.xray?.protocol,preference:n.preference,bridgeable:bridgeable(n),bridgeNodeId:n.bridgeNodeId||'',supportsMihomo:!!n.mihomo,supportsSingbox:require('./singbox.cjs').supports(n),supportsXray:canXray(n)})),groups,expandedGroups:state.expandedGroups??null,selected:state.selected,apps:state.apps,rules:state.rules,subscriptions:state.subscriptions.map(s=>({id:s.id,name:s.name,updatedAt:s.updatedAt,count:state.nodes.filter(n=>n.subscriptionId===s.id).length})),settings:state.settings,dark:nativeTheme.shouldUseDarkColors,runtime:runtime.snapshot(),version:require('../package.json').version,platform:process.platform};}
 function emit(){if(win&&!win.isDestroyed())win.webContents.send('zyx:state',publicState());updateTray();}
 async function trayAction(action,payload){
   if(mutating||runtime.busy)return;
@@ -54,6 +55,7 @@ function applyTheme(){nativeTheme.themeSource=state.settings.theme;win?.setBackg
 const {subscriptionText}=require('./subscription-fetch.cjs');
 
 const actions={
+  appUpdate(payload){return updater.action(payload);},
   shareData(p){return shareData(state,p);},
   copyShare(p){const data=shareData(state,p);clipboard.writeText(data.text);return {copied:true};},
   async reorderGroup(p){const result=reorderGroup(state,p);if(result.moved)await save();return result;},
@@ -166,6 +168,11 @@ else {
     powerMonitor.on('resume',()=>{if(runtime?.status==='connected'){runtime.failures=0;setTimeout(()=>void runtime.checkHealth(),3000);}});
 
     const userDir=app.getPath('userData');await fs.mkdir(userDir,{recursive:true});storeFile=path.join(userDir,'profiles.encrypted');
+    updater=require('./updates.cjs').create({
+      dir:path.join(userDir,'updates'),current:require('../package.json').version,allow:!smoke,
+      platform:process.platform==='darwin'?'mac-'+(app.runningUnderARM64Translation?'arm64':process.arch):'win-'+process.arch,
+      fetch:(url,options)=>require('electron').net.fetch(url,options),quit:()=>app.quit()
+    });
     state=await load();if(platform.isMac)state.settings.tun=false;
     // Electron's stock Mac executable may report development mode inside a packaged app.
     const bundledCores=path.join(process.resourcesPath,'cores');
@@ -181,6 +188,7 @@ else {
     win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',e=>e.preventDefault());
     ipcMain.handle('zyx:action',async(event,action,payload={})=>{
       if(event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||!Object.hasOwn(actions,action))return {ok:false,error:'请求无效'};
+      if(action==='appUpdate')return {ok:true,value:actions.appUpdate(payload)};
       const read=['state','runningApps','testNode','chooseApp','previewImport','shareData','copyShare'].includes(action);if(!read&&mutating)return {ok:false,error:'操作处理中，请稍候'};
       if(!read)mutating=true;
       try{const value=await actions[action](payload);emit();return {ok:true,value};}catch(e){return {ok:false,error:runtime.cleanError(e)};}finally{if(!read){mutating=false;updateTray();}}
@@ -219,6 +227,10 @@ else {
       require('./node-ui-check.cjs')(win,{packaged:app.isPackaged,useBundle}).catch(()=>fs.writeFile(path.join(userDir,'node-check.json'),JSON.stringify({error:'UI unavailable'})))
     } else if(shouldResume(state)){runtime.log('正在恢复上次连接');try{await runtime.start(state);}catch(e){runtime.log('自动恢复连接失败，请检查节点或管理员权限');emit();}}
   }).catch(async e=>{if(smoke){await fs.mkdir(smokeOut,{recursive:true});await fs.writeFile(path.join(smokeOut,'ui-error.txt'),String(e.stack));app.exit(1);return;}dialog.showErrorBox('自由行无法启动',String(e.message));app.exit(1);});
-  app.on('before-quit',e=>{quitting=true;if(runtime&&!runtime.finished){e.preventDefault();if(runtime.busy||nodeTester?.busy||mutating){setTimeout(()=>app.quit(),300);return;}runtime.finished=true;state.resumeConnection=rememberConnection(runtime);save().then(()=>runtime.stop()).then(()=>app.quit()).catch(()=>{runtime.finished=false;dialog.showErrorBox('请勿直接退出','恢复系统代理失败，请检查权限后重试。');quitting=false;win?.show();});}});
+  app.on('before-quit',e=>{quitting=true;if(runtime&&!runtime.finished){e.preventDefault();if(runtime.busy||nodeTester?.busy||mutating){setTimeout(()=>app.quit(),300);return;}runtime.finished=true;state.resumeConnection=rememberConnection(runtime);save().then(()=>runtime.stop()).then(async()=>{
+        try{await updater.handoff()}
+        catch(e){updater.failed();runtime.finished=false;quitting=false;win?.show();dialog.showErrorBox('更新未完成','无法启动安装程序，请重新检查更新。');return}
+        app.quit();
+      }).catch(()=>{updater?.failed();runtime.finished=false;dialog.showErrorBox('请勿直接退出','恢复系统代理失败，请检查权限后重试。');quitting=false;win?.show();});}});
   app.on('window-all-closed',()=>{if(!state?.settings.closeToTray||quitting)app.quit();});
 }

@@ -30,6 +30,9 @@ if [[ -e "$TARGET" ]]; then
   /bin/mv "$TARGET" "$BACKUP"
   printf '旧版已备份到：%s\n' "$BACKUP"
 fi
-/bin/mv "$APP" "$TARGET"
+if ! /bin/mv "$APP" "$TARGET"; then
+  if [[ -n "${BACKUP:-}" && ! -e "$TARGET" ]]; then /bin/mv "$BACKUP" "$TARGET"; fi
+  fail '更新未完成，请检查磁盘空间和权限。'
+fi
 printf '\n安装完成：%s\n连接时 macOS 可能请求修改系统代理的管理员授权。\n' "$TARGET"
 /usr/bin/open "$TARGET"
